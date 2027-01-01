@@ -11,26 +11,15 @@ android {
         applicationId = "es.centinela.movil"
         minSdk = 28
         targetSdk = 36
-        // En GitHub sube solo con cada compilación, para poder actualizar encima.
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        // En GitHub sube solo con cada compilación, para poder actualizar encima. Se calcula en apk.yml.
+        versionCode = System.getenv("CODIGO")?.toIntOrNull() ?: 1
         versionName = "0.1.$versionCode"
     }
 
-    val almacen = System.getenv("CENTINELA_ALMACEN")
-    signingConfigs {
-        if (almacen != null) {
-            create("propia") {
-                storeFile = file(almacen)
-                storePassword = System.getenv("CENTINELA_CLAVE")
-                keyAlias = "centinela"
-                keyPassword = System.getenv("CENTINELA_CLAVE")
-            }
-        }
-    }
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.findByName("propia")
+            // Sale sin firmar: se firma en un paso aparte, para no darle la clave a Gradle ni a sus dependencias.
         }
     }
     compileOptions {

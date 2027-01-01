@@ -8,8 +8,10 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -29,8 +31,11 @@ class Pantalla : Activity() {
     private lateinit var portada: Portada
     private lateinit var compartir: Button
     private lateinit var red: Switch
+    private lateinit var actualizar: Button
+    private lateinit var version: TextView
     private var informe = ""
     private val alTerminar: () -> Unit = { refrescar() }
+    private val alActualizar: () -> Unit = { ponerVersion() }
 
     override fun onCreate(estado: Bundle?) {
         super.onCreate(estado)
@@ -63,6 +68,10 @@ class Pantalla : Activity() {
         columna.addView(boton("Ver registro") { verRegistro() }, ancho())
         compartir = boton("Compartir informe") { enviar() }.apply { isEnabled = false }
         columna.addView(compartir, ancho())
+        actualizar = boton("Buscar actualización") { Actualizador.lanzar(applicationContext) }
+        columna.addView(actualizar, ancho())
+        version = texto("", 14f).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        columna.addView(version, ancho())
         columna.addView(boton("Fuentes y límites") { fuentes() }, ancho())
 
         portada = Portada(this, noche()) { lanzar() }
@@ -147,11 +156,15 @@ class Pantalla : Activity() {
     override fun onStart() {
         super.onStart()
         Analisis.alTerminar = alTerminar
+        Actualizador.alCambiar = alActualizar
+        Actualizador.olvidarSiEsViejo()
+        ponerVersion()
         refrescar()
     }
 
     override fun onStop() {
         if (Analisis.alTerminar === alTerminar) Analisis.alTerminar = null // puede haberlo cogido ya otra pantalla
+        if (Actualizador.alCambiar === alActualizar) Actualizador.alCambiar = null
         super.onStop()
     }
 
@@ -205,6 +218,24 @@ class Pantalla : Activity() {
             }.show()
     }
 
+    private fun ponerVersion() {
+        actualizar.isEnabled = !Actualizador.enCurso
+        val mia = packageManager.getPackageInfo(packageName, 0).versionName
+        version.text = listOf("Versión $mia.", Actualizador.mensaje).filter { it.isNotEmpty() }.joinToString(" ")
+        Actualizador.tomarVentana()?.let(::startActivity)
+        if (Actualizador.tomarFaltaPermiso()) pedirPermiso()
+    }
+
+    private fun pedirPermiso() {
+        AlertDialog.Builder(this)
+            .setTitle("Hay una versión nueva")
+            .setMessage("Para instalarla, Centinela necesita tu permiso. Solo lo usa para sus propias versiones y Android te pedirá confirmar cada una. Después puedes quitárselo.\n\nActívalo en la pantalla siguiente, vuelve y pulsa otra vez «Buscar actualización».\n\nSi no te deja activarlo, puede ser por la Protección avanzada de Android.")
+            .setPositiveButton("Ir a Ajustes") { _, _ ->
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            }
+            .setNegativeButton("Ahora no", null).show()
+    }
+
     private fun fuentes() {
         AlertDialog.Builder(this).setTitle("Fuentes y límites").setMessage(
             """
@@ -218,6 +249,8 @@ class Pantalla : Activity() {
             Letra de la portada: Bebas Neue, de Dharma Type (OFL 1.1).
 
             Con internet activado, la app consulta android-api.osv.dev y android.googleapis.com. No envía datos tuyos, pero esos servidores ven tu IP, tu versión de Android y que se consulta esa lista.
+
+            «Buscar actualización» se conecta a github.com y a su almacén de archivos (githubusercontent.com), solo cuando lo pulsas. GitHub ve tu IP y que buscas esta app.
 
             No ve spyware metido en el sistema, otros usuarios del móvil ni el perfil de trabajo. Una app que no encuentra nada no demuestra que no haya nada.
             """.trimIndent(),

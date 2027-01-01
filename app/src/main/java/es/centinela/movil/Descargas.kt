@@ -10,7 +10,7 @@ import java.io.IOException
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
-/** Las dos únicas conexiones de la app. No envían nada del móvil salvo la IP y el número de versión de Android. */
+/** Las dos conexiones del análisis; la otra es la de Actualizador. No envían nada del móvil salvo la IP y el número de versión de Android. */
 class Descargas(private val ctx: Context, private val permitirRed: Boolean) {
     data class Dato<T>(val valor: T, val dias: Long)
 

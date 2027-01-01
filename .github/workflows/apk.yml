@@ -6,49 +6,103 @@ on:
 permissions:
   contents: read
 
+env:
+  # El número de versión es BASE + el contador de ejecuciones. Si el contador vuelve a 1, sube BASE por encima de la última versión.
+  BASE: 0
+
 jobs:
   compilar:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      CENTINELA_ALMACEN: ${{ github.workspace }}/firma.p12
-      ALMACEN_BASE64: ${{ secrets.ALMACEN_BASE64 }}
-      CLAVE_SECRETA: ${{ secrets.CLAVE }}
+    outputs:
+      fija: ${{ steps.firma.outputs.fija }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: 21
-      - name: Preparar la firma
-        run: |
-          if [ -n "$ALMACEN_BASE64" ]; then
-            echo "$ALMACEN_BASE64" | base64 -d > "$CENTINELA_ALMACEN"
-            echo "CENTINELA_CLAVE=$CLAVE_SECRETA" >> "$GITHUB_ENV"
-          else
-            echo "::warning::Sin firma propia: para actualizar habrá que desinstalar antes y se pierde el registro. Mira el README."
-            clave=$(openssl rand -hex 16)
-            echo "::add-mask::$clave"
-            keytool -genkeypair -storetype PKCS12 -keystore "$CENTINELA_ALMACEN" -alias centinela \
-              -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Centinela" -storepass "$clave"
-            echo "CENTINELA_CLAVE=$clave" >> "$GITHUB_ENV"
-          fi
+      - name: Número de versión
+        run: echo "CODIGO=$((BASE + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Pruebas
         run: bash ./gradlew --no-daemon testReleaseUnitTest
       - name: Compilar
         run: bash ./gradlew --no-daemon assembleRelease lintRelease
-      - name: Nombre y huella
+      # La clave solo se entrega a este paso.
+      - name: Firmar
+        id: firma
+        env:
+          ALMACEN_BASE64: ${{ secrets.ALMACEN_BASE64 }}
+          CLAVE: ${{ secrets.CLAVE }}
         run: |
+          umask 077
+          almacen="$RUNNER_TEMP/firma.p12"
+          trap 'rm -f "$almacen"' EXIT
+          if [ -n "$ALMACEN_BASE64" ] && [ -n "$CLAVE" ]; then
+            echo "$ALMACEN_BASE64" | tr -d '[:space:]' | base64 -d > "$almacen"
+            CLAVE=$(printf %s "$CLAVE" | tr -d '\r\n')
+            fija=si
+          else
+            echo "::warning::Sin firma propia: para actualizar habrá que desinstalar antes y se pierde el registro. Mira el README."
+            CLAVE=$(openssl rand -hex 16)
+            fija=no
+            keytool -genkeypair -storetype PKCS12 -keystore "$almacen" -alias centinela \
+              -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Centinela" -storepass:env CLAVE
+          fi
+          export CLAVE
+          herramientas=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           mkdir salida
-          cp app/build/outputs/apk/release/app-release.apk salida/Centinela.apk
+          "$herramientas/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk salida/Centinela.apk
+          "$herramientas/apksigner" sign --ks "$almacen" --ks-key-alias centinela --ks-pass env:CLAVE --v4-signing-enabled false salida/Centinela.apk
+          "$herramientas/apksigner" verify --print-certs salida/Centinela.apk | grep -i "sha-256"
           cd salida && sha256sum Centinela.apk | tee Centinela.apk.sha256
-      - uses: actions/upload-artifact@v4
+          echo "fija=$fija" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Centinela
           path: salida/
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: informes
           path: app/build/reports/
           if-no-files-found: ignore
+
+  # Solo con la firma fija: una versión con firma temporal no se podría instalar encima de otra.
+  publicar:
+    needs: compilar
+    if: github.ref == 'refs/heads/main' && needs.compilar.outputs.fija == 'si'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Una a la vez. Si se juntan tres, GitHub cancela la que espera: se relanza desde Actions.
+    concurrency:
+      group: publicar
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: Centinela
+      - name: Publicar la versión
+        run: |
+          set -o pipefail
+          CODIGO=$((BASE + GITHUB_RUN_NUMBER))
+          VERSION="0.1.$CODIGO"
+          sha256sum -c Centinela.apk.sha256
+          estado=$(gh release view "v$VERSION" --json isDraft --jq .isDraft 2>/dev/null || echo no)
+          if [ "$estado" = false ]; then
+            echo "La versión $VERSION ya está publicada: no se toca."
+            exit 0
+          fi
+          if [ "$estado" = true ]; then gh release delete "v$VERSION" --yes; fi
+          ultima=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '.[].tagName' | sed -n 's/^v0\.1\.\([0-9]\{1,\}\)$/\1/p' | sort -n | tail -1)
+          reciente=true
+          if [ "${ultima:-0}" -gt "$CODIGO" ]; then reciente=false; fi
+          huella=$(cut -d' ' -f1 Centinela.apk.sha256)
+          printf '{"codigo":%s,"nombre":"%s","sha256":"%s"}\n' "$CODIGO" "$VERSION" "$huella" > version.json
+          # En borrador hasta que estén los dos archivos: la app nunca ve una versión a medias.
+          gh release create "v$VERSION" Centinela.apk version.json --draft --target "$GITHUB_SHA" --title "Centinela $VERSION" --notes "Cambios en el historial del repositorio."
+          gh release edit "v$VERSION" --draft=false --latest=$reciente
