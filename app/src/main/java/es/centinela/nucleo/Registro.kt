@@ -21,11 +21,13 @@ enum class Tipo(val texto: String) {
     YA_CONECTADO("Ya estaba conectado al empezar a vigilar, no sé desde cuándo"),
     USB_APARATO("Aparato USB conectado al móvil"),
     TECLADO("Teclado, ratón u otro aparato con botones conectado (USB o Bluetooth)"),
+    RECONOCIDA("Dijiste que eras tú"),
+    NO_RECONOCIDA("Dijiste que no fuiste tú"),
     APP_SOSPECHOSA("Instalada una app de las listas"),
     APP_BLOQUEADO("App nueva instalada con el móvil bloqueado"),
 }
 
-/** [desde]: última señal de vida antes de un corte de vigilancia, si lo hubo. */
+/** [desde]: última señal de vida antes de un corte de vigilancia, si lo hubo; en una respuesta, la hora del evento contestado. */
 data class Evento(val hora: Long, val tipo: Tipo, val bloqueado: Boolean, val detalle: String = "", val desde: Long? = null) {
     fun aLinea(): String = JSONObject().put("h", hora).put("t", tipo.name).put("b", bloqueado).put("d", detalle)
         .apply { if (desde != null) put("s", desde) }.toString()
@@ -118,11 +120,31 @@ fun hora(t: Long): String = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault(
 
 private val FISICOS = setOf(Tipo.USB_DATOS, Tipo.USB_APARATO, Tipo.TECLADO, Tipo.YA_CONECTADO)
 
+fun esConexion(e: Evento): Boolean = e.tipo in FISICOS
+
+private val RESPUESTAS = setOf(Tipo.RECONOCIDA, Tipo.NO_RECONOCIDA)
+
+fun nombre(e: Evento): String = e.tipo.texto + if (e.detalle.isEmpty()) "" else ". ${e.detalle}"
+
+fun contestar(e: Evento, eraYo: Boolean, ahora: Long): Evento =
+    Evento(ahora, if (eraYo) Tipo.RECONOCIDA else Tipo.NO_RECONOCIDA, false, nombre(e), e.hora)
+
+/** Última respuesta a cada conexión: true si eras tú, false si no, ausente si falta contestar. */
+fun respuestas(eventos: List<Evento>): Map<Pair<Long, String>, Boolean> =
+    eventos.filter { it.tipo in RESPUESTAS && it.desde != null }.associate { (it.desde!! to it.detalle) to (it.tipo == Tipo.RECONOCIDA) }
+
+/** Conexiones con el móvil bloqueado que nadie ha contestado, de la más nueva a la más vieja. */
+fun pendientes(eventos: List<Evento>, ahora: Long): List<Evento> {
+    val dadas = respuestas(eventos)
+    return eventos.filter { it.bloqueado && it.tipo in FISICOS && ahora - it.hora < MES && (it.hora to nombre(it)) !in dadas }.asReversed()
+}
+
 fun describir(e: Evento): String = buildString {
     append(hora(e.hora)).append("  ").append(e.tipo.texto)
     if (e.bloqueado && e.tipo in FISICOS) append(", con el móvil BLOQUEADO")
     if (e.detalle.isNotEmpty()) append(". ").append(e.detalle)
-    if (e.tipo != Tipo.TARDIA && e.desde != null && e.hora - e.desde > CORTE) append(". Última señal antes del corte: ${hora(e.desde)}")
+    if (e.tipo in RESPUESTAS && e.desde != null) append(", del ").append(hora(e.desde))
+    else if (e.tipo != Tipo.TARDIA && e.desde != null && e.hora - e.desde > CORTE) append(". Última señal antes del corte: ${hora(e.desde)}")
 }
 
 /** Tramos sin vigilar, en el orden en que se apuntaron. El final null es "hasta ahora". */
@@ -130,6 +152,7 @@ fun huecos(eventos: List<Evento>): List<Pair<Long, Long?>> {
     val salida = ArrayList<Pair<Long, Long?>>()
     var apagada: Long? = null
     for (e in eventos) {
+        if (e.tipo in RESPUESTAS) continue
         if (e.tipo == Tipo.DESACTIVADA) {
             if (apagada == null) apagada = e.hora
         } else if (apagada != null && e.tipo == Tipo.ACTIVADA) {
@@ -144,11 +167,11 @@ fun huecos(eventos: List<Evento>): List<Pair<Long, Long?>> {
 }
 
 fun evaluarRegistro(eventos: List<Evento>, activada: Boolean, enMarcha: Boolean, ilegibles: Int, ahora: Long): List<Resultado> {
-    fun r(n: Nivel, t: String, d: String, c: String = "") = Resultado(Seccion.REGISTRO, n, t, d, c)
+    fun r(n: Nivel, t: String, d: String, c: String = "") = Resultado(Seccion.REGISTRO, n, t, d, c, accion = Accion.VIGILANCIA.takeIf { n != Nivel.BIEN })
     fun lista(es: List<Evento>) = es.takeLast(5).joinToString("\n") { describir(it) }
     val salida = ArrayList<Resultado>()
     if (!activada) {
-        salida += r(Nivel.DESCONOCIDO, "Vigilancia apagada", "No sé si alguien conecta o reinicia el móvil.", "Actívala abajo.")
+        salida += r(Nivel.DESCONOCIDO, "Vigilancia apagada", "No sé si alguien conecta o reinicia el móvil.", "Actívala en la pantalla Vigilancia.")
     } else if (!enMarcha) {
         salida += r(Nivel.REVISA, "La vigilancia estaba parada", "He pedido a Android que la relance. Lo que pasara mientras no está apuntado.", "Quita a Centinela el ahorro de batería en Ajustes > Aplicaciones y repite el análisis.")
     }
@@ -161,10 +184,16 @@ fun evaluarRegistro(eventos: List<Evento>, activada: Boolean, enMarcha: Boolean,
 
     val malas = ultimos.filter { it.tipo == Tipo.APP_SOSPECHOSA }
     if (malas.isNotEmpty()) salida += r(Nivel.RIESGO, "Se instaló una app de las listas: ${malas.size}", lista(malas), "Mira el apartado Aplicaciones. Aunque ya no esté, apunta la fecha.")
-    val fisicos = ultimos.filter { it.bloqueado && it.tipo in FISICOS }
+    val dadas = respuestas(eventos)
+    val ajenas = ultimos.filter { it.tipo in FISICOS && dadas[it.hora to nombre(it)] == false }
+    if (ajenas.isNotEmpty()) salida += r(
+        Nivel.RIESGO, "Conexiones que no reconoces: ${ajenas.size}", lista(ajenas),
+        "Alguien tuvo tu móvil en la mano. Cambia el bloqueo de pantalla por una contraseña larga, apaga la depuración USB y mira si hay apps que no conozcas. Si puede acabar en denuncia, no restablezcas el móvil: borrarías las pruebas.",
+    )
+    val fisicos = ultimos.filter { it.bloqueado && it.tipo in FISICOS && (it.hora to nombre(it)) !in dadas }
     if (fisicos.isNotEmpty()) salida += r(
         Nivel.REVISA, "Conexiones con el móvil bloqueado: ${fisicos.size}", lista(fisicos),
-        "Puede ser tu ordenador, tu coche o tus accesorios. Si a esa hora no tenías tú el móvil, alguien le conectó algo. No puedo saber qué equipo era.",
+        "Contesta en Vigilancia si eras tú. Puede ser tu ordenador, tu coche o tus accesorios. Si a esa hora no tenías tú el móvil, alguien le conectó algo. No puedo saber qué equipo era.",
     )
     val instaladas = ultimos.filter { it.tipo == Tipo.APP_BLOQUEADO }
     if (instaladas.isNotEmpty()) salida += r(

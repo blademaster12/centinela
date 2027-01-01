@@ -15,7 +15,7 @@ fun leerFecha(texto: String?): LocalDate? =
 
 /** [parche] es la fecha que declara el fabricante; nadie garantiza que aplicara todos los arreglos. */
 fun evaluarParche(parche: String?, informe: Informe?, hoy: LocalDate): Resultado {
-    fun r(n: Nivel, t: String, d: String, c: String = "") = Resultado(Seccion.PARCHES, n, t, d, c)
+    fun r(n: Nivel, t: String, d: String, c: String = "") = Resultado(Seccion.PARCHES, n, t, d, c, accion = Accion.ACTUALIZAR_SISTEMA.takeIf { n == Nivel.RIESGO || n == Nivel.REVISA })
     val fecha = leerFecha(parche)
         ?: return r(Nivel.DESCONOCIDO, "Sin fecha de parche", "El sistema no dice qué parche lleva.")
     val edad = ChronoUnit.DAYS.between(fecha, hoy)
@@ -92,7 +92,7 @@ fun evaluarParche(parche: String?, informe: Informe?, hoy: LocalDate): Resultado
 
 /** Módulos que se actualizan por Google Play. [version] es la del paquete "modulemetadata". */
 fun evaluarModulos(version: String?, informe: Informe?, hoy: LocalDate): Resultado {
-    fun r(n: Nivel, t: String, d: String, c: String = "") = Resultado(Seccion.PARCHES, n, t, d, c)
+    fun r(n: Nivel, t: String, d: String, c: String = "") = Resultado(Seccion.PARCHES, n, t, d, c, accion = Accion.ACTUALIZAR_SISTEMA.takeIf { n == Nivel.RIESGO || n == Nivel.REVISA })
     val fecha = leerFecha(version)
         ?: return r(Nivel.DESCONOCIDO, "Módulos de Google Play: sin fecha", "Este móvil no dice la fecha de sus módulos de sistema. Es normal en móviles sin servicios de Google.")
     val publicado = informe?.ultimoModulos

@@ -22,7 +22,7 @@ object LectorApps {
         Indicadores.leer(ctx.assets.open("indicadores.json").bufferedReader().use { it.readText() })
 
     @Suppress("DEPRECATION") // las variantes nuevas piden Android 13
-    fun todas(ctx: Context): List<AppInstalada> {
+    fun todas(ctx: Context, conHuella: Boolean = true): List<AppInstalada> {
         val pm = ctx.packageManager
         val accesibles = componentes(ctx, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
         val oyentes = componentes(ctx, "enabled_notification_listeners")
@@ -36,7 +36,7 @@ object LectorApps {
             } catch (_: PackageManager.NameNotFoundException) {
                 return@mapNotNull null
             }
-            leer(pm, p).let {
+            leer(pm, p, conHuella).let {
                 it.copy(
                     accesibilidad = it.paquete in accesibles,
                     leeNotificaciones = it.paquete in oyentes,
@@ -55,7 +55,8 @@ object LectorApps {
             null
         }
 
-    private fun leer(pm: PackageManager, p: PackageInfo): AppInstalada {
+    /** [conHuella]: leer el APK entero de las de fuera de tienda, que tarda. */
+    private fun leer(pm: PackageManager, p: PackageInfo, conHuella: Boolean = true): AppInstalada {
         val info = p.applicationInfo
         val deSistema = info != null && info.flags and ApplicationInfo.FLAG_SYSTEM != 0
         val instalador = instalador(pm, p.packageName)
@@ -71,7 +72,7 @@ object LectorApps {
             instaladorDelMovil = delMovil,
             permisos = permisos,
             firmas = firmas(p),
-            hashApk = if (deSistema || deOrigenConocido(instalador, delMovil)) null else info?.sourceDir?.let(::sha256),
+            hashApk = if (!conHuella || deSistema || deOrigenConocido(instalador, delMovil)) null else info?.sourceDir?.let(::sha256),
         )
     }
 

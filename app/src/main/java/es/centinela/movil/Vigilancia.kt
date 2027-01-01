@@ -150,7 +150,7 @@ class Vigilancia : Service() {
 
     private fun registrar(e: Evento) {
         diario.apuntar(e)
-        if (e.bloqueado) avisar("Algo se conectó con el móvil bloqueado", "Toca para ver el registro.")
+        if (e.bloqueado) avisar("Algo se conectó con el móvil bloqueado", "Toca y dime si eras tú.")
     }
 
     private fun appNueva(paquete: String) {
@@ -185,7 +185,7 @@ class Vigilancia : Service() {
 
     private fun abrir(registro: Boolean) = PendingIntent.getActivity(
         this, if (registro) 1 else 0,
-        Intent(this, Pantalla::class.java).putExtra(Pantalla.REGISTRO, registro), PendingIntent.FLAG_IMMUTABLE,
+        Intent(this, if (registro) PantallaVigilancia::class.java else Pantalla::class.java), PendingIntent.FLAG_IMMUTABLE,
     )
 
     private fun aviso(canal: String, titulo: String, texto: String) = Notification.Builder(this, canal)
