@@ -43,7 +43,8 @@ object Analisis {
 
     /** Cambia al empezar o parar: lo que llegue de un análisis anterior se tira. */
     @Volatile
-    private var turno = 0
+    var turno = 0
+        private set
     private val principal = Handler(Looper.getMainLooper())
 
     fun lanzar(ctx: Context, permitirRed: Boolean) {

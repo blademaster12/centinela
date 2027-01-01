@@ -22,7 +22,12 @@ class Diario(ctx: Context) {
 
     data class Contenido(val eventos: List<Evento>, val ilegibles: Int)
 
-    fun apuntar(e: Evento) = synchronized(CERROJO) {
+    /** Cambia cuando se apunta algo; sirve para no releer el registro entero. */
+    fun marca(): Pair<Long, Long> = archivo.length() to archivo.lastModified()
+
+    fun apuntar(e: Evento) = apuntar(listOf(e))
+
+    fun apuntar(varios: List<Evento>) = synchronized(CERROJO) {
         try {
             val cortada = archivo.length() > 0 && RandomAccessFile(archivo, "r").use {
                 it.seek(it.length() - 1)
@@ -30,7 +35,7 @@ class Diario(ctx: Context) {
             }
             FileOutputStream(archivo, true).use {
                 if (cortada) it.write('\n'.code) // media línea de un corte de corriente
-                it.write((e.aLinea() + "\n").toByteArray())
+                it.write(varios.joinToString("") { e -> e.aLinea() + "\n" }.toByteArray())
                 it.fd.sync() // que sobreviva a un corte de corriente
             }
             if (archivo.length() > MAXIMO) recortar()

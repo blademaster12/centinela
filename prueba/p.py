@@ -45,7 +45,7 @@ for i,(t,d) in enumerate((('USB_DATOS','Con depuración USB activa'),('TECLADO',
 sh('push','l','/data/local/tmp/l');F=f'/data/user_de/0/{P}/files/registro.jsonl'
 s(f'cat /data/local/tmp/l >> {F}');time.sleep(4);foto('vig-avisos');baja();foto('vig-avisos-abajo')
 abre();s('input swipe 500 700 500 1700 300')
-toca('Era yo');foto('confirma');toca('Sí, era yo') or toca('SÍ, ERA YO');foto('era-yo');toca('No fui yo');foto('no-fui-yo');toca('Cerrar',baja=1) or toca('CERRAR',baja=1);foto('alerta')
+toca('Era yo');foto('confirma');toca('Sí, era yo',baja=1) or toca('SÍ, ERA YO',baja=1);foto('era-yo');toca('No fui yo');foto('no-fui-yo');toca('Cerrar',baja=1) or toca('CERRAR',baja=1);foto('alerta')
 s('am force-stop '+P);abre()
 x=arbol();toca('Analizar')
 for i in range(9): foto('escaneo')

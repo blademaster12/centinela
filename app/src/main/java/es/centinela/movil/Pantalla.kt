@@ -58,7 +58,7 @@ class Pantalla : Hoja() {
 
         analizar = boton("Analizar") { abrir(PantallaEscaneo::class.java) }
         columna.addView(analizar, ancho(8))
-        val enColumna = resources.configuration.fontScale > 1.2f // «Vigilancia» no cabe en un tercio
+        val enColumna = resources.configuration.let { it.fontScale > if (it.screenWidthDp < 360) 1f else 1.2f } // «Vigilancia» no cabe en un tercio
         val entradas = LinearLayout(this).apply { orientation = if (enColumna) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
         listOf("Vigilancia" to PantallaVigilancia::class.java, "Permisos" to PantallaPermisos::class.java, "Versión" to PantallaVersion::class.java)
             .forEachIndexed { i, (nombre, destino) ->

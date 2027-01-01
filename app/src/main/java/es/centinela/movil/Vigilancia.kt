@@ -160,7 +160,7 @@ class Vigilancia : Service() {
         val ahora = System.currentTimeMillis()
         when {
             familia != null -> {
-                diario.apuntar(Evento(ahora, Tipo.APP_SOSPECHOSA, bloqueado(), "$paquete (${familia.nombre})"))
+                diario.apuntar(Evento(ahora, if (familia.tipo == "control") Tipo.APP_CONTROL else Tipo.APP_SOSPECHOSA, bloqueado(), "$paquete (${familia.nombre})"))
                 avisar("Instalada una app de las listas de vigilancia", "Toca para ver el registro.")
             }
             bloqueado() -> diario.apuntar(Evento(ahora, Tipo.APP_BLOQUEADO, true, paquete))

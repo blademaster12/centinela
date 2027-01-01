@@ -140,6 +140,12 @@ class RegistroTest {
         assertEquals(Evento.deLinea(si.aLinea()), si)
     }
 
+    @Test fun una_app_de_control_no_es_una_intrusion() {
+        val control = Evento(t - dia, Tipo.APP_CONTROL, false, "com.x (Familia)")
+        assertEquals(listOf(Nivel.REVISA), ver(activa, control).niveles())
+        assertEquals(listOf(control), alertas(listOf(activa, control), t))
+    }
+
     @Test fun contestar_no_inventa_cortes() {
         val cable = Evento(t - 5 * dia, Tipo.USB_DATOS, true)
         assertTrue(huecos(listOf(activa, cable, contestar(cable, true, t))).isEmpty())

@@ -24,6 +24,7 @@ enum class Tipo(val texto: String) {
     RECONOCIDA("Dijiste que eras tú"),
     NO_RECONOCIDA("Dijiste que no fuiste tú"),
     APP_SOSPECHOSA("Instalada una app de las listas"),
+    APP_CONTROL("Instalada una app de control familiar o de empresa"),
     APP_BLOQUEADO("App nueva instalada con el móvil bloqueado"),
 }
 
@@ -122,6 +123,9 @@ private val FISICOS = setOf(Tipo.USB_DATOS, Tipo.USB_APARATO, Tipo.TECLADO, Tipo
 
 fun esConexion(e: Evento): Boolean = e.tipo in FISICOS
 
+/** Apps recién instaladas que piden una mirada. */
+val APPS_VIGILAR = setOf(Tipo.APP_SOSPECHOSA, Tipo.APP_CONTROL)
+
 private val RESPUESTAS = setOf(Tipo.RECONOCIDA, Tipo.NO_RECONOCIDA)
 
 fun nombre(e: Evento): String = e.tipo.texto + if (e.detalle.isEmpty()) "" else ". ${e.detalle}"
@@ -133,22 +137,28 @@ fun contestar(e: Evento, eraYo: Boolean, ahora: Long): Evento =
 fun respuestas(eventos: List<Evento>): Map<Pair<Long, String>, Boolean> =
     eventos.filter { it.tipo in RESPUESTAS && it.desde != null }.associate { (it.desde!! to it.detalle) to (it.tipo == Tipo.RECONOCIDA) }
 
+private fun horaCreible(e: Evento, ahora: Long) = e.hora in ANTES_IMPOSIBLE..ahora + DIA
+
+/** Lo de hora imposible también cuenta: el reloj puede estar mal justo tras arrancar. */
+private fun reciente(e: Evento, ahora: Long) = !horaCreible(e, ahora) || ahora - e.hora < MES
+
 /** Conexiones que el usuario dijo que no eran suyas y después cambió a que sí. */
-private fun cambiadas(eventos: List<Evento>): Set<Pair<Long, String>> {
+fun cambiadas(eventos: List<Evento>): Set<Pair<Long, String>> {
+    val dadas = respuestas(eventos)
     val negadas = eventos.filter { it.tipo == Tipo.NO_RECONOCIDA && it.desde != null }.map { it.desde!! to it.detalle }
-    return negadas.filter { respuestas(eventos)[it] == true }.toSet()
+    return negadas.filter { dadas[it] == true }.toSet()
 }
 
 /** Lo que pide atención aunque ya se haya contestado: apps de las listas y conexiones negadas, lo más nuevo primero. */
 fun alertas(eventos: List<Evento>, ahora: Long): List<Evento> {
     val dadas = respuestas(eventos)
-    return eventos.filter { ahora - it.hora < MES && (it.tipo == Tipo.APP_SOSPECHOSA || it.tipo in FISICOS && dadas[it.hora to nombre(it)] == false) }.asReversed()
+    return eventos.filter { reciente(it, ahora) && (it.tipo in APPS_VIGILAR || it.tipo in FISICOS && dadas[it.hora to nombre(it)] == false) }.asReversed()
 }
 
 /** Conexiones con el móvil bloqueado que nadie ha contestado, de la más nueva a la más vieja. */
 fun pendientes(eventos: List<Evento>, ahora: Long): List<Evento> {
     val dadas = respuestas(eventos)
-    return eventos.filter { it.bloqueado && it.tipo in FISICOS && ahora - it.hora < MES && (it.hora to nombre(it)) !in dadas }.asReversed()
+    return eventos.filter { it.bloqueado && it.tipo in FISICOS && reciente(it, ahora) && (it.hora to nombre(it)) !in dadas }.asReversed()
 }
 
 fun describir(e: Evento): String = buildString {
@@ -189,13 +199,14 @@ fun evaluarRegistro(eventos: List<Evento>, activada: Boolean, enMarcha: Boolean,
     }
     if (ilegibles > 0) salida += r(Nivel.REVISA, "Registro dañado", "Líneas que no se pueden leer: $ilegibles. Puede ser un corte de batería o que alguien lo tocara.")
 
-    // Una hora imposible no se descarta: el reloj puede estar mal justo tras arrancar.
-    val (creibles, raros) = eventos.partition { it.hora in ANTES_IMPOSIBLE..ahora + DIA }
-    val ultimos = eventos.filter { it in raros || ahora - it.hora < MES }
+    val (creibles, raros) = eventos.partition { horaCreible(it, ahora) }
+    val ultimos = eventos.filter { reciente(it, ahora) }
     if (raros.isNotEmpty()) salida += r(Nivel.REVISA, "Eventos con hora imposible: ${raros.size}", lista(raros), "El reloj estaba mal al apuntarlos o alguien lo cambió.")
 
     val malas = ultimos.filter { it.tipo == Tipo.APP_SOSPECHOSA }
     if (malas.isNotEmpty()) salida += r(Nivel.RIESGO, "Se instaló una app de las listas: ${malas.size}", lista(malas), "Mira la capa Apps. Aunque ya no esté, apunta la fecha.")
+    val control = ultimos.filter { it.tipo == Tipo.APP_CONTROL }
+    if (control.isNotEmpty()) salida += r(Nivel.REVISA, "Se instaló una app de control: ${control.size}", lista(control), "También se usan con permiso. Si no la pusiste tú, mira la capa Apps.")
     val dadas = respuestas(eventos)
     val ajenas = ultimos.filter { it.tipo in FISICOS && dadas[it.hora to nombre(it)] == false }
     if (ajenas.isNotEmpty()) salida += r(
@@ -208,7 +219,8 @@ fun evaluarRegistro(eventos: List<Evento>, activada: Boolean, enMarcha: Boolean,
         "Contesta en Vigilancia si eras tú. Puede ser tu ordenador, tu coche o tus accesorios. Si a esa hora no tenías tú el móvil, alguien le conectó algo. No puedo saber qué equipo era.",
     )
     val tuyas = ultimos.filter { it.tipo in FISICOS && dadas[it.hora to nombre(it)] == true }
-    val (dudosas, claras) = tuyas.partition { (it.hora to nombre(it)) in cambiadas(eventos) }
+    val rectificadas = cambiadas(eventos)
+    val (dudosas, claras) = tuyas.partition { (it.hora to nombre(it)) in rectificadas }
     if (dudosas.isNotEmpty()) salida += r(
         Nivel.REVISA, "Respuestas cambiadas: ${dudosas.size}", lista(dudosas),
         "Primero se dijo que no eras tú y después que sí. Si no lo cambiaste tú, alguien usó Centinela en tu móvil.",

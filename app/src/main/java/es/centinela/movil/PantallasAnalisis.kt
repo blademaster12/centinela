@@ -55,6 +55,9 @@ class PantallaEscaneo : Hoja() {
     /** Capa que se enseña. Algunas duran milésimas: se da tiempo a leer cada una. */
     private var mostrada = -1
     private var esperando = false
+
+    /** El análisis que se está viendo: si ya es otro, esta pantalla no lo repasa. */
+    private var mio = 0
     private val alCambiar: () -> Unit = { if (!esperando) avanzar() }
 
     override fun onCreate(estado: Bundle?) {
@@ -74,11 +77,16 @@ class PantallaEscaneo : Hoja() {
         visto = parrafo("")
         columna.addView(visto.apply { minLines = 2 }, ancho(4))
         if (estado == null && !Analisis.enCurso) Analisis.lanzar(applicationContext, redPermitida)
+        mio = Analisis.turno
     }
 
     private fun avanzar() {
         if (isFinishing) return
-        if (!Analisis.enCurso && Analisis.parciales.isEmpty()) return volver()
+        if (!Analisis.enCurso && (Analisis.parciales.isEmpty() || Analisis.turno != mio)) return volver()
+        if (Analisis.turno != mio) {
+            mio = Analisis.turno
+            mostrada = -1
+        }
         if (mostrada < hechas()) mostrada++
         if (mostrada == Analisis.CAPAS.size) {
             abrir(PantallaResultado::class.java)

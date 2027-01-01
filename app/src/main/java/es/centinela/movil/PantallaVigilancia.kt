@@ -6,11 +6,14 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.LinearLayout
 import es.centinela.nucleo.Evento
 import es.centinela.nucleo.Seccion
 import es.centinela.nucleo.Tipo
 import es.centinela.nucleo.alertas
+import es.centinela.nucleo.APPS_VIGILAR
+import es.centinela.nucleo.cambiadas
 import es.centinela.nucleo.contestar
 import es.centinela.nucleo.esConexion
 import es.centinela.nucleo.describir
@@ -26,6 +29,7 @@ class PantallaVigilancia : Hoja() {
 
     override fun onStart() {
         super.onStart()
+        if (Diario(this).activada && !Vigilancia.enMarcha) esperar()
         Vigilancia.asegurar(this)
         pintar()
         mirar()
@@ -44,14 +48,25 @@ class PantallaVigilancia : Hoja() {
         }, 1000)
     }
 
-    private fun estado() = Triple(Diario(this).leer().eventos, Diario(this).activada, Vigilancia.enMarcha)
+    private var margen = 0L
+
+    /** El servicio tarda un instante en arrancar: hasta entonces no se dice que esté parada. */
+    private fun esperar() {
+        margen = SystemClock.elapsedRealtime() + 5000
+    }
+
+    private fun estado() = listOf(Diario(this).marca(), Diario(this).activada, Vigilancia.enMarcha, SystemClock.elapsedRealtime() < margen)
 
     private fun pintar() {
         val ahora = System.currentTimeMillis()
-        val (eventos, activada, enMarcha) = estado().also { pintado = it }
+        pintado = estado()
+        val eventos = Diario(this).leer().eventos
+        val activada = Diario(this).activada
+        val enMarcha = Vigilancia.enMarcha
+        val arrancando = activada && !enMarcha && SystemClock.elapsedRealtime() < margen
         columna.removeAllViews()
         val alertas = alertas(eventos, ahora)
-        // Un mismo aparato puede conectarse muchas veces: se pregunta una vez por aparato.
+        // Lo que se llama igual se pregunta junto.
         val preguntas = pendientes(eventos, ahora).groupBy(::nombre).values.toList()
 
         cabecera(
@@ -60,12 +75,14 @@ class PantallaVigilancia : Hoja() {
                 preguntas.size == 1 -> "¿Eras tú?"
                 preguntas.isNotEmpty() -> "¿Eras tú? Hay ${preguntas.size} avisos"
                 activada && enMarcha -> "Vigilo el USB"
+                arrancando -> "Encendiendo la vigilancia"
                 activada -> "La vigilancia está parada"
                 else -> "Vigilancia apagada"
             },
         )
         val tono = when {
-            alertas.isNotEmpty() -> Tono.ROJO
+            alertas.any { it.tipo != Tipo.APP_CONTROL } -> Tono.ROJO
+            alertas.isNotEmpty() -> Tono.AMBAR
             preguntas.isNotEmpty() -> Tono.AMBAR
             activada && enMarcha -> Tono.VERDE
             else -> Tono.GRIS
@@ -74,7 +91,7 @@ class PantallaVigilancia : Hoja() {
 
         if (alertas.isNotEmpty()) {
             alertas.take(5).forEach { e ->
-                columna.addView(negrita(if (e.tipo == Tipo.APP_SOSPECHOSA) nombre(e) else "Dijiste que no eras tú: ${nombre(e)}", ROSA, 17f), ancho(20))
+                columna.addView(negrita(if (e.tipo in APPS_VIGILAR) nombre(e) else "Dijiste que no eras tú: ${nombre(e)}", if (e.tipo == Tipo.APP_CONTROL) AMBAR else ROSA, 17f), ancho(20))
                 columna.addView(parrafo("El ${hora(e.hora)}"), ancho(2))
             }
             if (alertas.size > 5) columna.addView(parrafo("Hay ${alertas.size - 5} más en el registro."), ancho(10))
@@ -82,7 +99,10 @@ class PantallaVigilancia : Hoja() {
         }
         preguntas.forEach(::ponerPregunta)
 
-        if (activada && !enMarcha) {
+        val rectificadas = cambiadas(eventos).size
+        if (rectificadas > 0) columna.addView(negrita("Respuestas que pasaron de «No fui yo» a «Era yo»: $rectificadas. Si no las cambiaste tú, alguien usó Centinela.", AMBAR), ancho(22))
+
+        if (activada && !enMarcha && !arrancando) {
             columna.addView(negrita("Ahora mismo no estoy apuntando nada.", AMBAR), ancho(22))
             columna.addView(parrafo("He pedido a Android que la vuelva a poner en marcha. Si sigue parada, quita a Centinela el ahorro de batería en Ajustes, en Aplicaciones."), ancho(4))
         } else {
@@ -129,7 +149,7 @@ class PantallaVigilancia : Hoja() {
         columna.addView(LinearLayout(this).apply {
             orientation = if (letraGrande) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             addView(boton("Era yo", alto = 50, tam = 16f) { confirmar(veces) }.apply { contentDescription = "Era yo: ${nombre(e)}. $cuales" }, peso(1f))
-            addView(boton("No fui yo", CORAL, MARINO, 50, 16f) { responder(veces, false) }.apply { contentDescription = "No fui yo: ${nombre(e)}. $cuales" }, peso(1f).apply {
+            addView(boton("No fui yo", CORAL, MARINO, 50, 16f) { negar(veces) }.apply { contentDescription = "No fui yo: ${nombre(e)}. $cuales" }, peso(1f).apply {
                 if (letraGrande) topMargin = dp(10) else marginStart = dp(10)
             })
         }, ancho(12))
@@ -143,6 +163,14 @@ class PantallaVigilancia : Hoja() {
             .setNegativeButton("Cancelar", null).show()
     }
 
+    private fun negar(veces: List<Evento>) {
+        if (veces.size == 1) return responder(veces, false)
+        AlertDialog.Builder(this).setTitle("¿Ninguna de las ${veces.size} era tuya?")
+            .setMessage("No distingo un equipo de otro: todas salen con el mismo nombre.\n\n" + veces.joinToString("\n\n") { describir(it) } + "\n\nSi solo es alguna, cancela y contesta cada una en el registro.")
+            .setPositiveButton("Ninguna era mía") { _, _ -> responder(veces, false) }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
     private fun preguntar(e: Evento) {
         AlertDialog.Builder(this).setTitle("¿Eras tú?").setMessage(describir(e))
             .setPositiveButton("Era yo") { _, _ -> responder(listOf(e), true) }
@@ -151,8 +179,7 @@ class PantallaVigilancia : Hoja() {
     }
 
     private fun responder(veces: List<Evento>, eraYo: Boolean) {
-        val diario = Diario(this)
-        veces.forEach { diario.apuntar(contestar(it, eraYo, System.currentTimeMillis())) }
+        Diario(this).apuntar(veces.map { contestar(it, eraYo, System.currentTimeMillis()) })
         pintar()
         if (eraYo) return
         val teclado = veces.first().tipo == Tipo.TECLADO
@@ -173,6 +200,7 @@ class PantallaVigilancia : Hoja() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
+        esperar()
         Vigilancia.activar(this) // funciona aunque se nieguen los avisos
         pintar()
     }
