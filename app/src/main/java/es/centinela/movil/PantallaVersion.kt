@@ -85,7 +85,9 @@ class PantallaVersion : Hoja() {
             else -> "Tienes la $mia"
         }
         val texto = Actualizador.mensaje.ifEmpty { Novedades(this).pendiente()?.let { nueva ->
-            listOfNotNull("Hay una versión nueva, la $nueva.", Novedades(this).motivoPendiente(), "Pulsa para instalarla.").joinToString(" ")
+            val motivo = Novedades(this).motivoPendiente()
+            if (motivo == null) "Hay una versión nueva, la $nueva. Pulsa para instalarla."
+            else "No he podido instalar sola la $nueva. $motivo Después, pulsa para intentarlo otra vez."
         } ?: ultimaBusqueda() }
         if (mensaje.text.toString() != texto) mensaje.text = texto // que TalkBack no lo repita con cada porcentaje
         vista.viva = Actualizador.enCurso

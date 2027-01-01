@@ -47,11 +47,6 @@ object Actualizador {
     private var faltaPermiso = false
     private var horaMensaje = 0L
 
-    /** La instalación en marcha: al abandonar una vieja, Android también avisa, y ese aviso no cuenta. */
-    @Volatile
-    var sesion = -1
-        private set
-
     fun tomarVentana(): Intent? = ventana.also { ventana = null }
     fun tomarFaltaPermiso(): Boolean = faltaPermiso.also { faltaPermiso = false }
 
@@ -152,7 +147,10 @@ object Actualizador {
             throw Parar("Hay una versión nueva, la ${nueva.nombre}. Pulsa para instalarla.")
         }
         if (sola) {
-            novedades.motivoDeFallo(nueva.codigo)?.let { throw Parar(it) }
+            novedades.motivoDeFallo(nueva.codigo)?.let {
+                novedades.fallar(nueva.codigo, nueva.nombre, it) // por si entonces no se podía avisar
+                throw Parar(it)
+            }
             esperarSiSeUsa(nueva)
         }
         decir("Descargando la versión ${nueva.nombre}…", true)
@@ -223,7 +221,7 @@ object Actualizador {
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         // Las que quedaron a medias de otro intento.
-        sesion = -1
+        Novedades(ctx).sesion = -1
         instalador.mySessions.forEach {
             try {
                 instalador.abandonSession(it.sessionId)
@@ -232,7 +230,7 @@ object Actualizador {
             }
         }
         val id = instalador.createSession(datos)
-        sesion = id
+        Novedades(ctx).sesion = id
         try {
             instalador.openSession(id).use { s ->
                 s.openWrite("centinela.apk", 0, apk.length()).use { salida ->
@@ -293,9 +291,9 @@ object Actualizador {
 class AlInstalar : BroadcastReceiver() {
     @Suppress("DEPRECATION") // la variante nueva pide Android 13
     override fun onReceive(ctx: Context, i: Intent) {
-        if (i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -2) != Actualizador.sesion) return
+        if (i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -2) != Novedades(ctx).sesion) return
         val estado = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        if (estado != PackageInstaller.STATUS_SUCCESS) Novedades(ctx).instalando = false
+        if (estado != PackageInstaller.STATUS_SUCCESS && estado != PackageInstaller.STATUS_PENDING_USER_ACTION) Novedades(ctx).instalando = false
         val sola = i.getBooleanExtra(SOLA, false)
         fun fallar(motivo: String) {
             if (sola) Novedades(ctx).fallar(i.getIntExtra(CODIGO, 0), i.getStringExtra(NOMBRE).orEmpty(), motivo)
@@ -310,7 +308,7 @@ class AlInstalar : BroadcastReceiver() {
                 i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)?.let(Actualizador::pedirVentana)
             }
             PackageInstaller.STATUS_SUCCESS -> Actualizador.decir("Actualizada.", false)
-            PackageInstaller.STATUS_FAILURE_ABORTED -> Actualizador.decir("No se ha instalado: la has cancelado.", false)
+            PackageInstaller.STATUS_FAILURE_ABORTED -> if (sola) fallar("Android ha cancelado la instalación.") else Actualizador.decir("No se ha instalado: la has cancelado.", false)
             PackageInstaller.STATUS_FAILURE_BLOCKED -> fallar("Android la ha bloqueado. Mira si tienes activada la Protección avanzada.")
             PackageInstaller.STATUS_FAILURE_CONFLICT -> fallar("Tiene otra firma y no se puede instalar encima de esta.")
             PackageInstaller.STATUS_FAILURE_STORAGE -> fallar("No hay espacio en el móvil.")

@@ -40,13 +40,18 @@ class Novedades(private val ctx: Context) {
     /** La versión no se ha podido instalar sola: no se vuelve a bajar sin que alguien lo pida, y se cuenta por qué. */
     fun fallar(codigo: Int, nombre: String, motivo: String) {
         datos.edit().putInt("fallida", codigo).putString("motivo", motivo).apply()
-        if (primeraVez("fallo $nombre")) avisar("Centinela $nombre está lista", "$motivo Toca para verlo.", buscar = false)
+        if (primeraVez("fallo $nombre")) avisar("Centinela no ha podido actualizarse", "Versión $nombre. $motivo Toca para verlo.", buscar = false)
     }
 
     fun motivoDeFallo(codigo: Int): String? = datos.getString("motivo", null)?.takeIf { datos.getInt("fallida", 0) == codigo }
 
     /** Lo que impidió instalar la versión pendiente, si se intentó. */
     fun motivoPendiente(): String? = motivoDeFallo(datos.getInt("codigo", 0))
+
+    /** La instalación en marcha: al abandonar una vieja, Android también avisa, y ese aviso no cuenta. */
+    var sesion: Int
+        get() = datos.getInt("sesion", -1)
+        set(v) { datos.edit().putInt("sesion", v).commit() } // la respuesta puede llegar a un proceso nuevo
 
     val puedeAvisar: Boolean get() = ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
 
