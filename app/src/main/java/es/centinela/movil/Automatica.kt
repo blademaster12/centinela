@@ -37,15 +37,33 @@ class Novedades(private val ctx: Context) {
     fun pendiente(): String? =
         datos.getString("nombre", null)?.takeIf { datos.getInt("codigo", 0) > ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode }
 
-    /** Se avisa una vez por versión y motivo, no cada día. */
-    fun primeraVez(aviso: String): Boolean {
+    /** La versión no se ha podido instalar sola: no se vuelve a bajar sin que alguien lo pida, y se cuenta por qué. */
+    fun fallar(codigo: Int, nombre: String, motivo: String) {
+        datos.edit().putInt("fallida", codigo).putString("motivo", motivo).apply()
+        if (primeraVez("fallo $nombre")) avisar("Centinela $nombre está lista", "$motivo Toca para verlo.", buscar = false)
+    }
+
+    fun motivoDeFallo(codigo: Int): String? = datos.getString("motivo", null)?.takeIf { datos.getInt("fallida", 0) == codigo }
+
+    /** Lo que impidió instalar la versión pendiente, si se intentó. */
+    fun motivoPendiente(): String? = motivoDeFallo(datos.getInt("codigo", 0))
+
+    val puedeAvisar: Boolean get() = ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+
+    /** Se avisa una vez por versión y motivo, no cada día. Si no hay permiso para avisar, no cuenta como avisado. */
+    private fun primeraVez(aviso: String): Boolean {
+        if (!puedeAvisar) return false
         if (datos.getString("avisado", null) == aviso) return false
         datos.edit().putString("avisado", aviso).apply()
         return true
     }
 
-    /** True desde que se entrega a Android para instalarla sola hasta que se cuenta. */
-    var instalandoSola: Boolean
+    fun avisarLista(nombre: String, texto: String) {
+        if (primeraVez("$nombre: $texto")) avisar("Centinela $nombre está lista", texto, buscar = true)
+    }
+
+    /** True desde que se entrega a Android hasta que se cuenta. */
+    var instalando: Boolean
         get() = datos.getBoolean("instalando", false)
         set(v) { datos.edit().putBoolean("instalando", v).commit() } // la instalación mata la app al momento
 

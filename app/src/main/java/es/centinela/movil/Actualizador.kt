@@ -63,7 +63,7 @@ object Actualizador {
     private val principal = Handler(Looper.getMainLooper())
 
     /** [repetir]: merece la pena volver a intentarlo pronto. */
-    private class Parar(mensaje: String, val repetir: Boolean = false) : Exception(mensaje)
+    private class Parar(mensaje: String, val repetir: Boolean = false, val fallo: Boolean = false) : Exception(mensaje)
 
     fun decir(texto: String, sigue: Boolean) {
         principal.post {
@@ -127,7 +127,13 @@ object Actualizador {
 
     private fun buscar(ctx: Context, sola: Boolean) {
         val novedades = Novedades(ctx)
-        val ficha = ByteArrayOutputStream().also { bajar("$PUBLICADAS/latest/download/version.json", it, MAXIMO_FICHA) }
+        val ficha = ByteArrayOutputStream()
+        try {
+            bajar("$PUBLICADAS/latest/download/version.json", ficha, MAXIMO_FICHA)
+        } catch (e: Parar) {
+            novedades.ultimaBusqueda = System.currentTimeMillis() // GitHub ha contestado, aunque no haya nada
+            throw e
+        }
         val nueva = Version.leer(ficha.toString("UTF-8"))
         novedades.ultimaBusqueda = System.currentTimeMillis()
         if (!nueva.esNuevaPara(instalada(ctx))) throw Parar("Tienes la última versión.")
@@ -135,17 +141,20 @@ object Actualizador {
 
         if (!ctx.packageManager.canRequestPackageInstalls()) {
             if (sola) {
-                if (novedades.primeraVez("permiso ${nueva.nombre}")) novedades.avisar("Centinela ${nueva.nombre} está lista", "Falta tu permiso para instalarla. Toca para dárselo: solo hace falta una vez.", buscar = true)
+                novedades.avisarLista(nueva.nombre, "Falta tu permiso para instalarla. Toca para dárselo: solo hace falta una vez.")
             } else {
                 principal.post { faltaPermiso = true }
             }
             throw Parar("Hay una versión nueva, la ${nueva.nombre}, pero falta tu permiso para instalarla.")
         }
         if (sola && !Buscador.puedeSola) {
-            if (novedades.primeraVez("confirmar ${nueva.nombre}")) novedades.avisar("Centinela ${nueva.nombre} está lista", "Toca para instalarla.", buscar = true)
+            novedades.avisarLista(nueva.nombre, "Toca para instalarla.")
             throw Parar("Hay una versión nueva, la ${nueva.nombre}. Pulsa para instalarla.")
         }
-        if (sola) esperarSiSeUsa(nueva)
+        if (sola) {
+            novedades.motivoDeFallo(nueva.codigo)?.let { throw Parar(it) }
+            esperarSiSeUsa(nueva)
+        }
         decir("Descargando la versión ${nueva.nombre}…", true)
         val apk = File(ctx.cacheDir, "nueva.apk")
         try {
@@ -157,7 +166,7 @@ object Actualizador {
                         try {
                             archivo.write(b, desde, n)
                         } catch (_: IOException) {
-                            throw Parar("No he podido guardarla. Mira si queda espacio en el móvil.")
+                            throw Parar("No he podido guardarla. Mira si queda espacio en el móvil.", fallo = true)
                         }
                         resumen.update(b, desde, n)
                     }
@@ -167,17 +176,20 @@ object Actualizador {
             if (cancelada) throw Parar("Has cancelado la descarga.")
             decir("Comprobando la huella y la firma…", true)
             if (resumen.digest().joinToString("") { "%02x".format(it) } != nueva.sha256) {
-                throw Parar("El archivo descargado no es el publicado. No lo he instalado.")
+                throw Parar("El archivo descargado no es el publicado. No lo he instalado.", fallo = true)
             }
             comprobar(ctx, apk, nueva)
             if (sola) esperarSiSeUsa(nueva)
             try {
                 instalar(ctx, apk, nueva, sola)
             } catch (e: IOException) {
-                throw Parar("No he podido preparar la instalación. Mira si queda espacio en el móvil.")
+                throw Parar("No he podido preparar la instalación. Mira si queda espacio en el móvil.", fallo = true)
             } catch (e: RuntimeException) {
-                throw Parar("Android no ha dejado instalarla (${e.javaClass.simpleName}).")
+                throw Parar("Android no ha dejado instalarla (${e.javaClass.simpleName}).", fallo = true)
             }
+        } catch (e: Parar) {
+            if (sola && e.fallo) novedades.fallar(nueva.codigo, nueva.nombre, e.message.orEmpty())
+            throw e
         } finally {
             apk.delete()
         }
@@ -185,7 +197,7 @@ object Actualizador {
 
     /** Instalar cierra la app: no se hace con alguien mirándola. */
     private fun esperarSiSeUsa(nueva: Version) {
-        if (Hoja.aLaVista > 0) throw Parar("Hay una versión nueva, la ${nueva.nombre}. Se instalará sola cuando salgas de Centinela, o pulsa para instalarla ya.", repetir = true)
+        if (Hoja.aLaVista > 0) throw Parar("Hay una versión nueva, la ${nueva.nombre}. Se instalará sola más tarde, cuando no estés usando Centinela. O pulsa para instalarla ya.", repetir = true)
     }
 
     private fun instalada(ctx: Context) = ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode
@@ -194,12 +206,12 @@ object Actualizador {
     @Suppress("DEPRECATION") // la variante nueva pide Android 13
     private fun comprobar(ctx: Context, apk: File, nueva: Version) {
         val pm = ctx.packageManager
-        val info = pm.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNING_CERTIFICATES) ?: throw Parar("El archivo descargado no es una app válida.")
-        if (info.packageName != ctx.packageName || info.longVersionCode != nueva.codigo.toLong()) throw Parar("El archivo descargado no es la versión anunciada. No lo he instalado.")
+        val info = pm.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNING_CERTIFICATES) ?: throw Parar("El archivo descargado no es una app válida.", fallo = true)
+        if (info.packageName != ctx.packageName || info.longVersionCode != nueva.codigo.toLong()) throw Parar("El archivo descargado no es la versión anunciada. No lo he instalado.", fallo = true)
         val suya = info.signingInfo?.apkContentsSigners?.toSet() ?: return
         val mia = pm.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo?.apkContentsSigners?.toSet()
         if (suya != mia) {
-            throw Parar("La versión nueva tiene otra firma y Android no la instalará encima. Si esta app la instalaste con la firma temporal, desinstálala y baja la nueva a mano. Si no, desconfía.")
+            throw Parar("La versión nueva tiene otra firma y Android no la instalará encima. Si esta app la instalaste con la firma temporal, desinstálala y baja la nueva a mano. Si no, desconfía.", fallo = true)
         }
     }
 
@@ -228,9 +240,9 @@ object Actualizador {
                     s.fsync(salida)
                 }
                 val cambiable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0 // Android escribe en él la respuesta
-                val aviso = PendingIntent.getBroadcast(ctx, id, Intent(ctx, AlInstalar::class.java).putExtra(AlInstalar.SOLA, sola).putExtra(AlInstalar.NOMBRE, nueva.nombre), PendingIntent.FLAG_UPDATE_CURRENT or cambiable)
+                val aviso = PendingIntent.getBroadcast(ctx, id, Intent(ctx, AlInstalar::class.java).putExtra(AlInstalar.SOLA, sola).putExtra(AlInstalar.NOMBRE, nueva.nombre).putExtra(AlInstalar.CODIGO, nueva.codigo), PendingIntent.FLAG_UPDATE_CURRENT or cambiable)
                 decir("Instalando. Al terminar, Centinela se cierra: vuelve a abrirla.", false)
-                Novedades(ctx).instalandoSola = sola
+                Novedades(ctx).instalando = true
                 s.commit(aviso.intentSender)
             }
         } catch (e: Exception) {
@@ -283,29 +295,32 @@ class AlInstalar : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         if (i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -2) != Actualizador.sesion) return
         val estado = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        if (estado != PackageInstaller.STATUS_SUCCESS) Novedades(ctx).instalandoSola = false
+        if (estado != PackageInstaller.STATUS_SUCCESS) Novedades(ctx).instalando = false
+        val sola = i.getBooleanExtra(SOLA, false)
+        fun fallar(motivo: String) {
+            if (sola) Novedades(ctx).fallar(i.getIntExtra(CODIGO, 0), i.getStringExtra(NOMBRE).orEmpty(), motivo)
+            Actualizador.decir(motivo, false)
+        }
         when (estado) {
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> if (i.getBooleanExtra(SOLA, false)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> if (sola) {
                 // Este móvil no deja hacerlo sin preguntar: se avisa y se sigue desde la pantalla Versión.
-                val nombre = i.getStringExtra(NOMBRE)
-                val novedades = Novedades(ctx)
-                if (novedades.primeraVez("confirmar $nombre")) novedades.avisar("Centinela $nombre está lista", "Android pide que la confirmes. Toca para instalarla.", buscar = true)
-                Actualizador.decir("Hay una versión nueva, la $nombre. Pulsa para instalarla.", false)
+                fallar("Android pide que la confirmes tú.")
             } else {
                 Actualizador.decir("Confirma la instalación en la ventana de Android. Al terminar, Centinela se cierra: vuelve a abrirla.", false)
                 i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)?.let(Actualizador::pedirVentana)
             }
             PackageInstaller.STATUS_SUCCESS -> Actualizador.decir("Actualizada.", false)
             PackageInstaller.STATUS_FAILURE_ABORTED -> Actualizador.decir("No se ha instalado: la has cancelado.", false)
-            PackageInstaller.STATUS_FAILURE_BLOCKED -> Actualizador.decir("Android la ha bloqueado. Mira si tienes activada la Protección avanzada.", false)
-            PackageInstaller.STATUS_FAILURE_CONFLICT -> Actualizador.decir("Tiene otra firma y no se puede instalar encima de esta.", false)
-            PackageInstaller.STATUS_FAILURE_STORAGE -> Actualizador.decir("No hay espacio en el móvil.", false)
-            else -> Actualizador.decir("Android no ha podido instalarla.", false)
+            PackageInstaller.STATUS_FAILURE_BLOCKED -> fallar("Android la ha bloqueado. Mira si tienes activada la Protección avanzada.")
+            PackageInstaller.STATUS_FAILURE_CONFLICT -> fallar("Tiene otra firma y no se puede instalar encima de esta.")
+            PackageInstaller.STATUS_FAILURE_STORAGE -> fallar("No hay espacio en el móvil.")
+            else -> fallar("Android no ha podido instalarla.")
         }
     }
 
     companion object {
         const val SOLA = "sola"
         const val NOMBRE = "nombre"
+        const val CODIGO = "codigo"
     }
 }

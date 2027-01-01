@@ -34,10 +34,13 @@ s('settings put secure immersive_mode_confirmations confirmed');s('locksettings 
 sh('install','-r','-t','e.apk',t=300)
 s('pm grant es.centinela.movil android.permission.POST_NOTIFICATIONS')
 import http.server,threading
+pedidos=[];rota=False
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def do_GET(self):
         d=open('version.json' if self.path.endswith('.json') else 'nueva.apk','rb').read()
+        pedidos.append(self.path)
+        if rota and self.path.endswith('.json'): d=re.sub(rb'"sha256":"..',b'"sha256":"00',d)
         self.send_response(200);self.send_header('Content-Length',str(len(d)));self.end_headers()
         if self.path.endswith('.json'): self.wfile.write(d);return
         try:
@@ -50,9 +53,13 @@ def trabajo(): print('job',s('cmd jobscheduler run -f '+P+' 7').strip())
 def cortina(n): s('cmd statusbar expand-notifications');time.sleep(3);foto(n);s('cmd statusbar collapse');time.sleep(1)
 abre();toca('Vigilancia');toca('Encender vigilancia');time.sleep(3)
 print('programado',s('dumpsys jobscheduler '+P+' | grep -m3 -iE "PERIODIC|PERSISTED|JOB #"'))
-abre();toca('Versión');foto('v-sin-permiso');baja();foto('v-sin-permiso-abajo')
-s('input keyevent 3');trabajo();time.sleep(8);cortina('aviso-falta-permiso');abre();foto('inicio-hay-nueva')
+ir('PantallaVersion');foto('v-sin-permiso');baja();foto('v-sin-permiso-abajo')
+s('input keyevent 3');trabajo();time.sleep(8);cortina('aviso-falta-permiso');ir('Pantalla --activity-clear-top');foto('inicio-hay-nueva')
 s('appops set '+P+' REQUEST_INSTALL_PACKAGES allow')
+if int(API)>=31:
+    rota=True;s('input keyevent 3');time.sleep(2);pedidos.clear();trabajo();time.sleep(12);trabajo();time.sleep(8);print('ROTA',version(),pedidos);cortina('aviso-rota');ir('PantallaVersion');foto('v-rota');rota=False
+    s(f'pm revoke {P} android.permission.POST_NOTIFICATIONS');ir('PantallaVersion');baja();foto('v-sin-avisos');s(f'pm grant {P} android.permission.POST_NOTIFICATIONS')
+    s(f'rm /data/data/{P}/shared_prefs/novedades.xml');s('am force-stop '+P);ir('Pantalla');s('input keyevent 3');time.sleep(2)
 print('1 antes',version());trabajo();time.sleep(25);print('2 con la app delante',version())
 ir('PantallaVersion');foto('v-app-delante');baja();foto('v-con-permiso')
 s('input keyevent 3');time.sleep(2);trabajo();time.sleep(40);print('3 en segundo plano',version());cortina('aviso-tras-instalar')
@@ -60,6 +67,6 @@ print('vigilancia',s('dumpsys activity services '+P+' | grep -c "ServiceRecord.*
 if int(API)<31:
     s('cmd statusbar expand-notifications');time.sleep(2);toca('Centinela 0.1.'+str(__import__('json').load(open('version.json'))['codigo'])+' está lista',baja=1);time.sleep(45);foto('tras-tocar-aviso')
     toca('INSTALL',baja=1) or toca('Install',baja=1);time.sleep(15);print('4 confirmada',version())
-abre();toca('Versión');foto('v-final');trabajo();time.sleep(8);foto('v-al-dia')
+ir('PantallaVersion');foto('v-final');trabajo();time.sleep(8);foto('v-al-dia')
 print('registro',s(f'cat /data/user_de/0/{P}/files/registro.jsonl'))
 print(s('logcat -d -b crash')[-5000:])

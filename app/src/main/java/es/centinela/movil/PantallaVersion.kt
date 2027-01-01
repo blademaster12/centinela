@@ -40,7 +40,7 @@ class PantallaVersion : Hoja() {
         }, ancho(12))
         automatica = parrafo("", tam = 15f)
         columna.addView(automatica, ancho())
-        permiso = boton("Dar permiso", CORAL, alto = 50, tam = 16f) { irAPermiso() }
+        permiso = boton("Dar permiso", CORAL, alto = 50, tam = 16f) { if (packageManager.canRequestPackageInstalls()) irAAvisos() else irAPermiso() }
         columna.addView(permiso, ancho(12))
         if (estado == null) buscarSiToca(intent)
     }
@@ -58,14 +58,17 @@ class PantallaVersion : Hoja() {
     private fun ponerAutomatica() {
         val puesta = Novedades(this).automatica
         val conPermiso = packageManager.canRequestPackageInstalls()
+        val conAvisos = Novedades(this).puedeAvisar
         automatica.text = when {
             !puesta -> "Solo me conecto a GitHub cuando pulsas el botón."
-            !conPermiso -> "Falta tu permiso para instalar. Es una sola vez, y solo lo uso para versiones de Centinela con la misma firma."
+            !conPermiso -> "Falta tu permiso para instalar. Es una sola vez, y solo lo uso para versiones de Centinela con la misma firma. Si Android no te deja activarlo, puede ser por la Protección avanzada."
+            !conAvisos -> "Busco una vez al día, pero no puedo avisarte: tienes apagadas las notificaciones de Centinela."
             Buscador.puedeSola -> "Busco una vez al día y la instalo cuando no estés usando Centinela. Te aviso al terminar."
             else -> "Busco una vez al día y te aviso. En tu versión de Android tienes que confirmar cada una."
         }
-        automatica.setTextColor(if (puesta && !conPermiso) AMBAR else SUAVE)
-        permiso.visibility = if (puesta && !conPermiso) View.VISIBLE else View.GONE
+        automatica.setTextColor(if (puesta && !(conPermiso && conAvisos)) AMBAR else SUAVE)
+        permiso.text = if (conPermiso) "Permitir avisos" else "Dar permiso"
+        permiso.visibility = if (puesta && !(conPermiso && conAvisos)) View.VISIBLE else View.GONE
     }
 
     private fun ultimaBusqueda(): String {
@@ -81,7 +84,9 @@ class PantallaVersion : Hoja() {
             Actualizador.enCurso -> "Buscando versión nueva"
             else -> "Tienes la $mia"
         }
-        val texto = Actualizador.mensaje.ifEmpty { Novedades(this).pendiente()?.let { "Hay una versión nueva, la $it. Pulsa para instalarla." } ?: ultimaBusqueda() }
+        val texto = Actualizador.mensaje.ifEmpty { Novedades(this).pendiente()?.let { nueva ->
+            listOfNotNull("Hay una versión nueva, la $nueva.", Novedades(this).motivoPendiente(), "Pulsa para instalarla.").joinToString(" ")
+        } ?: ultimaBusqueda() }
         if (mensaje.text.toString() != texto) mensaje.text = texto // que TalkBack no lo repita con cada porcentaje
         vista.viva = Actualizador.enCurso
         vista.poner(p)
@@ -102,6 +107,9 @@ class PantallaVersion : Hoja() {
             }
             .setNegativeButton("Ahora no", null).show()
     }
+
+    private fun irAAvisos() =
+        abrirAjuste(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
 
     private fun irAPermiso() = abrirAjuste(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
 

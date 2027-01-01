@@ -273,6 +273,7 @@ class Vigilancia : Service() {
 class AlEncender : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) recienActualizada(ctx)
+        if (i.action == Intent.ACTION_BOOT_COMPLETED) Buscador.programar(ctx) // por si el fabricante lo borró; llega ya desbloqueado
         when (i.action) {
             Intent.ACTION_LOCKED_BOOT_COMPLETED, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED ->
                 if (Diario(ctx).activada) Vigilancia.arrancar(ctx)
@@ -289,8 +290,8 @@ class AlEncender : BroadcastReceiver() {
         if (!ctx.getSystemService(UserManager::class.java).isUserUnlocked) return // lo que sigue está cifrado hasta el primer desbloqueo
         val novedades = Novedades(ctx)
         Buscador.programar(ctx)
-        if (!novedades.instalandoSola) return
-        novedades.instalandoSola = false
+        if (!novedades.instalando) return
+        novedades.instalando = false
         val version = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
         novedades.avisar("Centinela se ha actualizado", "Ya tienes la versión $version.", buscar = false)
     }
