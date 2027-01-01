@@ -18,6 +18,8 @@ class PantallaVersion : Hoja() {
     private lateinit var vista: VistaPieza
     private lateinit var porcentaje: TextView
     private lateinit var boton: Button
+    private lateinit var automatica: TextView
+    private lateinit var permiso: Button
     private val alCambiar: () -> Unit = { refrescar() }
 
     override fun onCreate(estado: Bundle?) {
@@ -30,9 +32,45 @@ class PantallaVersion : Hoja() {
         columna.addView(vista, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(300), 1f).apply { topMargin = dp(12) })
         porcentaje = subtitulo("", 32f)
         columna.addView(porcentaje, ancho(12))
-        columna.addView(parrafo("Se conecta a GitHub solo cuando pulsas. Compruebo la huella y la firma, y Android te pide confirmar."), ancho(6))
         boton = boton("") { if (Actualizador.progreso != null) Actualizador.cancelar() else Actualizador.lanzar(applicationContext) }
         columna.addView(boton, ancho(18))
+        columna.addView(interruptor("Actualizar sola", Novedades(this).automatica) {
+            Novedades(this).automatica = it
+            ponerAutomatica()
+        }, ancho(12))
+        automatica = parrafo("", tam = 15f)
+        columna.addView(automatica, ancho())
+        permiso = boton("Dar permiso", CORAL, alto = 50, tam = 16f) { irAPermiso() }
+        columna.addView(permiso, ancho(12))
+        if (estado == null) buscarSiToca(intent)
+    }
+
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i)
+        buscarSiToca(i)
+    }
+
+    /** Desde el aviso de versión nueva se va directo a instalarla. */
+    private fun buscarSiToca(i: Intent) {
+        if (i.getBooleanExtra(BUSCAR, false)) Actualizador.lanzar(applicationContext)
+    }
+
+    private fun ponerAutomatica() {
+        val puesta = Novedades(this).automatica
+        val conPermiso = packageManager.canRequestPackageInstalls()
+        automatica.text = when {
+            !puesta -> "Solo me conecto a GitHub cuando pulsas el botón."
+            !conPermiso -> "Falta tu permiso para instalar. Es una sola vez, y solo lo uso para versiones de Centinela con la misma firma."
+            Buscador.puedeSola -> "Busco una vez al día y la instalo cuando no estés usando Centinela. Te aviso al terminar."
+            else -> "Busco una vez al día y te aviso. En tu versión de Android tienes que confirmar cada una."
+        }
+        automatica.setTextColor(if (puesta && !conPermiso) AMBAR else SUAVE)
+        permiso.visibility = if (puesta && !conPermiso) View.VISIBLE else View.GONE
+    }
+
+    private fun ultimaBusqueda(): String {
+        val hora = Novedades(this).ultimaBusqueda
+        return if (hora == 0L) "Todavía no he buscado si hay otra." else "Última búsqueda: ${cuando(hora)}."
     }
 
     private fun refrescar() {
@@ -43,7 +81,7 @@ class PantallaVersion : Hoja() {
             Actualizador.enCurso -> "Buscando versión nueva"
             else -> "Tienes la $mia"
         }
-        val texto = Actualizador.mensaje.ifEmpty { "Pulsa para ver si hay otra. El registro y tus ajustes se conservan." }
+        val texto = Actualizador.mensaje.ifEmpty { Novedades(this).pendiente()?.let { "Hay una versión nueva, la $it. Pulsa para instalarla." } ?: ultimaBusqueda() }
         if (mensaje.text.toString() != texto) mensaje.text = texto // que TalkBack no lo repita con cada porcentaje
         vista.viva = Actualizador.enCurso
         vista.poner(p)
@@ -58,17 +96,20 @@ class PantallaVersion : Hoja() {
     private fun pedirPermiso() {
         AlertDialog.Builder(this)
             .setTitle("Hay una versión nueva")
-            .setMessage("Para instalarla, Centinela necesita tu permiso. Solo lo usa para sus propias versiones y Android te pedirá confirmar cada una. Después puedes quitárselo.\n\nActívalo en la pantalla siguiente, vuelve y pulsa otra vez «Buscar actualización».\n\nSi no te deja activarlo, puede ser por la Protección avanzada de Android.")
+            .setMessage("Para instalarla, Centinela necesita tu permiso. Solo lo usa para sus propias versiones. Si se lo dejas puesto, se actualizará sola.\n\nActívalo en la pantalla siguiente, vuelve y pulsa otra vez «Buscar actualización».\n\nSi no te deja activarlo, puede ser por la Protección avanzada de Android.")
             .setPositiveButton("Ir a Ajustes") { _, _ ->
-                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                irAPermiso()
             }
             .setNegativeButton("Ahora no", null).show()
     }
+
+    private fun irAPermiso() = abrirAjuste(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
 
     override fun onStart() {
         super.onStart()
         Actualizador.alCambiar = alCambiar
         Actualizador.olvidarSiEsViejo()
+        ponerAutomatica()
         refrescar()
     }
 
@@ -76,5 +117,9 @@ class PantallaVersion : Hoja() {
         if (Actualizador.alCambiar === alCambiar) Actualizador.alCambiar = null
         vista.viva = false
         super.onStop()
+    }
+
+    companion object {
+        const val BUSCAR = "buscar"
     }
 }

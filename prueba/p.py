@@ -33,54 +33,33 @@ sh('root');time.sleep(5);sh('wait-for-device')
 s('settings put secure immersive_mode_confirmations confirmed');s('locksettings set-disabled true');s('input keyevent 82')
 sh('install','-r','-t','e.apk',t=300)
 s('pm grant es.centinela.movil android.permission.POST_NOTIFICATIONS')
-abre();foto('inicio-vacio')
-time.sleep(3);toca('Más');time.sleep(2);foto('mas');atras()
-toca('Permisos');time.sleep(5);foto('permisos');toca('Micrófono');time.sleep(5);foto('microfono');toca('Ver cuáles');foto('microfono-sistema')
-atras();atras();abre()
-toca('Vigilancia');foto('vig-apagada');toca('Encender vigilancia');time.sleep(3);foto('vig-encendida')
-h=int(time.time()*1000)
-for i,(t,d) in enumerate((('USB_DATOS','Con depuración USB activa'),('TECLADO','«Logitech K400»'))):
-    linea='{"h":%d,"t":"%s","b":true,"d":"%s"}'%(h-7200000*(i+1),t,d)
-    open('l','a').write(linea+'\n')
-sh('push','l','/data/local/tmp/l');F=f'/data/user_de/0/{P}/files/registro.jsonl'
-s(f'cat /data/local/tmp/l >> {F}');time.sleep(4);foto('vig-avisos');baja();foto('vig-avisos-abajo')
-abre();s('input swipe 500 700 500 1700 300')
-toca('Era yo');foto('confirma');toca('Sí, era yo',baja=1) or toca('SÍ, ERA YO',baja=1);foto('era-yo');toca('No fui yo');foto('no-fui-yo');toca('Cerrar',baja=1) or toca('CERRAR',baja=1);foto('alerta')
-s('am force-stop '+P);abre()
-x=arbol();toca('Analizar')
-for i in range(9): foto('escaneo')
-time.sleep(15);foto('resultado');baja();foto('resultado2');baja();baja();foto('resultado3')
-atras();time.sleep(2);foto('inicio-hecho');toca('Ver resultado');toca('Poner un bloqueo');foto('ajuste');atras();time.sleep(2);atras();time.sleep(2);foto('tras-ajuste');abre()
-for c in ('Ajustes','Parches','Apps','Kernel','Arranque','USB'):
-    toca(c);foto('capa-'+c);atras()
-
-# descarga lenta desde este ordenador
 import http.server,threading
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def do_GET(self):
         d=open('version.json' if self.path.endswith('.json') else 'nueva.apk','rb').read()
         self.send_response(200);self.send_header('Content-Length',str(len(d)));self.end_headers()
-        if self.path.endswith('.json'): time.sleep(4);self.wfile.write(d);return
+        if self.path.endswith('.json'): self.wfile.write(d);return
         try:
-            for i in range(0,len(d),16384): self.wfile.write(d[i:i+16384]);time.sleep(.22)
+            for i in range(0,len(d),16384): self.wfile.write(d[i:i+16384]);time.sleep(.05)
         except OSError: pass
 threading.Thread(target=http.server.ThreadingHTTPServer(('0.0.0.0',8000),H).serve_forever,daemon=True).start()
+
+def version(): return s('dumpsys package '+P+' | grep versionName').strip()
+def trabajo(): print('job',s('cmd jobscheduler run -f '+P+' 7').strip())
+def cortina(n): s('cmd statusbar expand-notifications');time.sleep(3);foto(n);s('cmd statusbar collapse');time.sleep(1)
+abre();toca('Vigilancia');toca('Encender vigilancia');time.sleep(3)
+print('programado',s('dumpsys jobscheduler '+P+' | grep -m3 -iE "PERIODIC|PERSISTED|JOB #"'))
+abre();toca('Versión');foto('v-sin-permiso');baja();foto('v-sin-permiso-abajo')
+s('input keyevent 3');trabajo();time.sleep(8);cortina('aviso-falta-permiso');abre();foto('inicio-hay-nueva')
 s('appops set '+P+' REQUEST_INSTALL_PACKAGES allow')
-toca('Versión');toca('Buscar actualización');foto('v-buscando');time.sleep(8);foto('v-bajando');time.sleep(6);foto('v-bajando2')
-s('input tap %d %d'%ult);time.sleep(2);foto('v-cancelada')
-toca('Buscar actualización');time.sleep(75);foto('v-instalar');toca('Update',baja=1) or toca('INSTALL',baja=1) or toca('Install',baja=1);time.sleep(12);print(s('dumpsys package '+P+' | grep versionName'));abre();toca('Versión');foto('v-nueva');toca('Volver')
-# letra al 200 %
-s('settings put system font_scale 2.0');time.sleep(4);abre();foto('grande-inicio');baja();foto('grande-inicio2');baja();foto('grande-inicio3')
-s('input swipe 500 500 500 1900 200');s('input swipe 500 500 500 1900 200')
-toca('Ajustes');foto('grande-capa');atras()
-toca('Vigilancia');foto('grande-vig');atras();ir('PantallaPermisos');foto('grande-permisos');atras()
-s('settings put system font_scale 1.0');time.sleep(3)
-# pantalla pequeña
-s('wm size 720x1280');s('wm density 320');time.sleep(4);abre();foto('peque-inicio');toca('Permisos');time.sleep(4);foto('peque-permisos');atras()
-s('wm size reset');s('wm density reset');time.sleep(3)
-# girado
-abre();s('settings put system accelerometer_rotation 0');s('settings put system user_rotation 1');time.sleep(4);foto('girado-inicio');baja()
-s('settings put system user_rotation 0');time.sleep(3);foto('vuelta')
-s('input keyevent 3');time.sleep(2);foto('escritorio')
-print(s('logcat -d -b crash')[-6000:]);print(s('dumpsys activity processes '+P)[:300])
+print('1 antes',version());trabajo();time.sleep(25);print('2 con la app delante',version())
+ir('PantallaVersion');foto('v-app-delante');baja();foto('v-con-permiso')
+s('input keyevent 3');time.sleep(2);trabajo();time.sleep(40);print('3 en segundo plano',version());cortina('aviso-tras-instalar')
+print('vigilancia',s('dumpsys activity services '+P+' | grep -c "ServiceRecord.*Vigilancia"').strip())
+if int(API)<31:
+    s('cmd statusbar expand-notifications');time.sleep(2);toca('Centinela 0.1.'+str(__import__('json').load(open('version.json'))['codigo'])+' está lista',baja=1);time.sleep(45);foto('tras-tocar-aviso')
+    toca('INSTALL',baja=1) or toca('Install',baja=1);time.sleep(15);print('4 confirmada',version())
+abre();toca('Versión');foto('v-final');trabajo();time.sleep(8);foto('v-al-dia')
+print('registro',s(f'cat /data/user_de/0/{P}/files/registro.jsonl'))
+print(s('logcat -d -b crash')[-5000:])

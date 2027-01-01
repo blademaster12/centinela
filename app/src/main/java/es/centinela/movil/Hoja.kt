@@ -22,6 +22,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import es.centinela.nucleo.Accion
 import es.centinela.nucleo.Nivel
@@ -76,6 +77,16 @@ abstract class Hoja : Activity() {
         }
         pantallaCompleta(desliza)
         setContentView(desliza)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        aLaVista++
+    }
+
+    override fun onStop() {
+        aLaVista--
+        super.onStop()
     }
 
     /** Dibuja hasta los bordes y se aparta de lo que ocupan las barras del sistema. */
@@ -220,6 +231,19 @@ abstract class Hoja : Activity() {
         return if (toca) RippleDrawable(ColorStateList.valueOf(0x33ffffff), linea, ColorDrawable(MARINO)) else linea
     }
 
+    protected fun interruptor(t: String, puesto: Boolean, alCambiar: (Boolean) -> Unit) = Switch(this).apply {
+        text = t
+        textSize = 17f
+        typeface = fuerte
+        setTextColor(CLARO)
+        minHeight = dp(56)
+        val estados = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        thumbTintList = ColorStateList(estados, intArrayOf(Tono.VERDE.cara, GUIA))
+        trackTintList = ColorStateList(estados, intArrayOf(Tono.VERDE.izquierda, RAYA))
+        isChecked = puesto
+        setOnCheckedChangeListener { _, v -> alCambiar(v) }
+    }
+
     protected fun vertical() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
     protected fun peso(p: Float) = if (letraGrande) ancho() else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, p)
@@ -233,7 +257,7 @@ abstract class Hoja : Activity() {
     protected fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
     /** Abre el primer ajuste que exista en este móvil. */
-    private fun abrirAjuste(vararg intentos: Intent) {
+    protected fun abrirAjuste(vararg intentos: Intent) {
         for (i in intentos.toList() + Intent(Settings.ACTION_SETTINGS)) {
             try {
                 startActivity(i)
@@ -268,6 +292,13 @@ abstract class Hoja : Activity() {
             Accion.VER_APP -> r.paquete?.let(::verApp)
             null -> Unit
         }
+    }
+
+    companion object {
+        /** Pantallas de Centinela visibles. Solo se cambia en el hilo principal. */
+        @Volatile
+        var aLaVista = 0
+            private set
     }
 }
 
