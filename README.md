@@ -20,16 +20,16 @@ App Android que revisa la seguridad del propio móvil. En Kotlin, sin librerías
 Para analizar, solo dos, y se pueden apagar: `android-api.osv.dev` (fallos publicados) y `android.googleapis.com` (certificados revocados). No envía datos tuyos, pero esos servidores ven tu IP, tu versión de Android y que se consulta esa lista.
 Aparte, Android puede pedir por su cuenta a Google el certificado del chip.
 
-Además, el botón «Buscar actualización» se conecta a `github.com` y a su almacén de archivos (`release-assets.githubusercontent.com`), solo cuando se pulsa.
+Además, para actualizarse se conecta a `github.com` y a su almacén de archivos (`release-assets.githubusercontent.com`) una vez al día y cuando se pulsa «Buscar actualización». Lo diario se apaga en la pantalla Versión.
 
 ## Actualizaciones
 
-El botón busca la última versión publicada en **Releases**, comprueba su huella y su firma, y Android pide confirmar la instalación. Hacen falta dos cosas:
+La app busca sola una vez al día la última versión publicada en **Releases**, comprueba su huella y su firma y la instala cuando no se está usando. Desde Android 12 no hay que confirmar; en los anteriores, avisa y se confirma. En el móvil hay que darle una vez permiso para instalar apps. Aquí hacen falta dos cosas:
 
 1. La **firma fija** (más abajo). Sin ella no se publica ninguna versión.
 2. Que el repositorio sea **público**. Si es privado, la app no puede ver las versiones sin llevar dentro una clave, y cualquiera podría sacarla del APK.
 
-Cada cambio que llega a `main` publica una versión nueva. El número sale del contador de ejecuciones de GitHub: si se recrea el repositorio o se cambia el nombre del archivo `apk.yml`, vuelve a 1. En ese caso, sube `BASE` en `apk.yml` por encima de la última versión publicada para que los móviles vean las nuevas.
+**Cada cambio que llega a `main` publica una versión nueva y se instala solo en los móviles.** Quien pueda escribir en este repositorio decide qué se instala: activa la verificación en dos pasos en GitHub. El número sale del contador de ejecuciones de GitHub: si se recrea el repositorio o se cambia el nombre del archivo `apk.yml`, vuelve a 1. En ese caso, sube `BASE` en `apk.yml` por encima de la última versión publicada para que los móviles vean las nuevas.
 
 ## Sacar el APK
 

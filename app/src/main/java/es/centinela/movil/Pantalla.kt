@@ -18,6 +18,7 @@ class Pantalla : Hoja() {
     private lateinit var frase: TextView
     private lateinit var pila: Pila
     private lateinit var analizar: Button
+    private lateinit var version: Button
     private lateinit var verResultado: View
     private val estados = ArrayList<TextView>()
     private val alCambiar: () -> Unit = { refrescar() }
@@ -62,7 +63,10 @@ class Pantalla : Hoja() {
         val entradas = LinearLayout(this).apply { orientation = if (enColumna) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
         listOf("Vigilancia" to PantallaVigilancia::class.java, "Permisos" to PantallaPermisos::class.java, "Versión" to PantallaVersion::class.java)
             .forEachIndexed { i, (nombre, destino) ->
-                entradas.addView(boton(nombre, TECLA, CLARO, 52, 15f, estrecha = true) { abrir(destino) }.apply { setPadding(dp(4), dp(8), dp(4), dp(8)) }, (if (enColumna) ancho() else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)).apply {
+                entradas.addView(boton(nombre, TECLA, CLARO, 52, 15f, estrecha = true) { abrir(destino) }.apply {
+                    setPadding(dp(4), dp(8), dp(4), dp(8))
+                    if (destino == PantallaVersion::class.java) version = this
+                }, (if (enColumna) ancho() else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)).apply {
                     if (enColumna) topMargin = dp(10) else if (i > 0) marginStart = dp(10)
                 })
             }
@@ -103,6 +107,11 @@ class Pantalla : Hoja() {
     override fun onStart() {
         super.onStart()
         Vigilancia.asegurar(this)
+        Buscador.programar(this)
+        Novedades(this).pendiente().let { nueva ->
+            version.text = if (nueva == null) "Versión" else "Hay nueva"
+            version.contentDescription = if (nueva == null) null else "Versión. Hay una nueva, la $nueva"
+        }
         Analisis.alCambiar = alCambiar
         refrescar()
     }

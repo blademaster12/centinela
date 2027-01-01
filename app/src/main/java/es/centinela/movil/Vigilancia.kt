@@ -20,6 +20,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.SystemClock
+import android.os.UserManager
 import android.provider.Settings
 import android.view.InputDevice
 import es.centinela.nucleo.DetectorUsb
@@ -271,6 +272,8 @@ class Vigilancia : Service() {
 
 class AlEncender : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
+        if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) recienActualizada(ctx)
+        if (i.action == Intent.ACTION_BOOT_COMPLETED) Buscador.programar(ctx) // por si el fabricante lo borró; llega ya desbloqueado
         when (i.action) {
             Intent.ACTION_LOCKED_BOOT_COMPLETED, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED ->
                 if (Diario(ctx).activada) Vigilancia.arrancar(ctx)
@@ -281,5 +284,15 @@ class AlEncender : BroadcastReceiver() {
                 Vigilancia.programarLatido(ctx)
             }
         }
+    }
+
+    private fun recienActualizada(ctx: Context) {
+        if (!ctx.getSystemService(UserManager::class.java).isUserUnlocked) return // lo que sigue está cifrado hasta el primer desbloqueo
+        val novedades = Novedades(ctx)
+        Buscador.programar(ctx)
+        if (!novedades.instalando) return
+        novedades.instalando = false
+        val version = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
+        novedades.avisar("Centinela se ha actualizado", "Ya tienes la versión $version.", buscar = false)
     }
 }
