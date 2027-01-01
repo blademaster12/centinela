@@ -61,3 +61,4 @@ Y sube el cambio para que se compile. La app avisa cuando las listas pasan de 90
 - Stalkerware: [Echap](https://github.com/AssoEchap/stalkerware-indicators), licencia CC-BY 4.0.
 - Spyware: [MVT](https://github.com/mvt-project/mvt-indicators), licencia MIT, y [Amnistía Internacional](https://github.com/AmnestyTech/investigations), CC-BY 2.0. Las listas se han convertido a un solo archivo.
 - Raíces de Google y cadenas de prueba: [android/keyattestation](https://github.com/android/keyattestation), Apache 2.0.
+- Letra de la portada: [Bebas Neue](https://github.com/dharmatype/Bebas-Neue), OFL 1.1.

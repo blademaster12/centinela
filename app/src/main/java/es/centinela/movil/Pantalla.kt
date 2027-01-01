@@ -26,7 +26,7 @@ import java.util.Date
 
 class Pantalla : Activity() {
     private lateinit var lista: LinearLayout
-    private lateinit var analizar: Button
+    private lateinit var portada: Portada
     private lateinit var compartir: Button
     private lateinit var red: Switch
     private var informe = ""
@@ -38,14 +38,8 @@ class Pantalla : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(32))
         }
-        columna.addView(texto("Centinela", 28f, negrita = true))
-        columna.addView(texto("Revisa la seguridad de este móvil. Busca indicios; no puede demostrar que esté limpio, porque un spyware metido en el sistema puede engañarla.", 14f))
+        columna.addView(texto("Busca indicios; no puede demostrar que esté limpio, porque un spyware metido en el sistema puede engañarla.", 14f))
 
-        analizar = Button(this).apply {
-            text = "Analizar"
-            setOnClickListener { lanzar() }
-        }
-        columna.addView(analizar, ancho(arriba = 12))
         red = Switch(this).apply {
             text = "Usar internet para comparar parches y certificados"
             isChecked = getPreferences(MODE_PRIVATE).getBoolean("red", true)
@@ -71,11 +65,40 @@ class Pantalla : Activity() {
         columna.addView(compartir, ancho())
         columna.addView(boton("Fuentes y límites") { fuentes() }, ancho())
 
-        setContentView(ScrollView(this).apply {
-            fitsSystemWindows = true // que no quede debajo de las barras
-            addView(columna)
-        })
+        portada = Portada(this, noche()) { lanzar() }
+        val franja = View(this).apply { setBackgroundColor(portada.cielo) } // detrás de la hora y la batería
+        val todo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(portada, ancho())
+            addView(columna, ancho())
+        }
+        val desliza = ScrollView(this).apply {
+            clipToPadding = false
+            addView(todo)
+        }
+        val raiz = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(franja, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
+            addView(desliza, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        pantallaCompleta(raiz) { izquierda, arriba, derecha, abajo ->
+            franja.layoutParams = franja.layoutParams.apply { height = arriba }
+            raiz.setPadding(izquierda, 0, derecha, 0)
+            desliza.setPadding(0, 0, 0, abajo)
+        }
+        setContentView(raiz)
         desdeAlerta(intent)
+    }
+
+    /** Dibuja hasta los bordes y avisa de lo que ocupan las barras del sistema. */
+    @Suppress("DEPRECATION") // lo nuevo pide Android 11
+    private fun pantallaCompleta(raiz: View, alCambiar: (Int, Int, Int, Int) -> Unit) {
+        window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        raiz.setOnApplyWindowInsetsListener { _, i ->
+            alCambiar(i.systemWindowInsetLeft, i.systemWindowInsetTop, i.systemWindowInsetRight, i.systemWindowInsetBottom)
+            i
+        }
     }
 
     override fun onNewIntent(i: Intent) {
@@ -96,10 +119,35 @@ class Pantalla : Activity() {
     }
 
     private fun refrescar() {
-        analizar.isEnabled = !Analisis.enCurso
-        analizar.text = if (Analisis.enCurso) "Analizando…" else if (Analisis.ultimo == null) "Analizar" else "Repetir análisis"
+        ponerPortada()
         if (!Analisis.enCurso) Analisis.ultimo?.let { pintar(it) }
         compartir.isEnabled = Analisis.ultimo != null
+    }
+
+    private fun ponerPortada() {
+        val hecho = Analisis.ultimo
+        when {
+            Analisis.enCurso -> portada.poner("Mirando el sistema, las apps y el arranque.", "Analizando…", true, null)
+            hecho == null -> portada.poner("Aún no he mirado este móvil.", "Analizar", false, null)
+            antiguo(hecho) != null -> portada.poner("El último análisis es antiguo. Repítelo.", "Repetir análisis", false, Nivel.DESCONOCIDO)
+            else -> {
+                val nivel = resumir(hecho.resultados).nivel
+                val frase = when (nivel) {
+                    Nivel.RIESGO -> "Hay riesgos. Los tienes abajo."
+                    Nivel.REVISA -> "Hay cosas que revisar. Las tienes abajo."
+                    Nivel.DESCONOCIDO -> "Sin indicios en lo que he podido mirar. Falta algo por comprobar."
+                    Nivel.BIEN -> "No he encontrado indicios de problemas."
+                }
+                portada.poner(frase, "Repetir análisis", false, nivel)
+            }
+        }
+    }
+
+    /** Por qué ya no vale un análisis, o null si sigue siendo reciente. */
+    private fun antiguo(hecho: Analisis.Hecho): String? = when {
+        Diario(this).leer().eventos.lastOrNull() != hecho.ultimoEvento -> "Después se han apuntado cosas en el registro."
+        System.currentTimeMillis() - hecho.hora !in 0..3_600_000L -> "Las cosas pueden haber cambiado."
+        else -> null
     }
 
     override fun onStart() {
@@ -119,9 +167,8 @@ class Pantalla : Activity() {
         lista.removeAllViews()
         val resumen = resumir(res)
         val cuando = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(hora))
-        val posteriores = Diario(this).leer().eventos.lastOrNull() != hecho.ultimoEvento
-        if (posteriores || System.currentTimeMillis() - hora !in 0..3_600_000L) {
-            val motivo = if (posteriores) "Después se han apuntado cosas en el registro." else "Las cosas pueden haber cambiado."
+        val motivo = antiguo(hecho)
+        if (motivo != null) {
             lista.addView(tarjeta(Nivel.REVISA, "Este análisis es antiguo", "Es del $cuando. $motivo", "Pulsa «Repetir análisis»."), ancho(arriba = 12))
         }
         lista.addView(tarjeta(resumen.nivel, resumen.frase, "Análisis del $cuando.", ""), ancho(arriba = 12))
@@ -174,6 +221,7 @@ class Pantalla : Activity() {
             Convertidas a un solo archivo; se ha quitado lo que no se puede buscar desde una app.
 
             Certificados de Google: android/keyattestation (Apache 2.0).
+            Letra de la portada: Bebas Neue, de Dharma Type (OFL 1.1).
 
             Con internet activado, la app consulta android-api.osv.dev y android.googleapis.com. No envía datos tuyos, pero esos servidores ven tu IP, tu versión de Android y que se consulta esa lista.
 
@@ -205,8 +253,10 @@ class Pantalla : Activity() {
         if (consejo.isNotEmpty()) addView(texto("Qué hacer: $consejo", 14f), ancho(arriba = 6))
     }
 
+    private fun noche() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
     private fun color(n: Nivel): Int {
-        val noche = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val noche = noche()
         return when (n) {
             Nivel.BIEN -> if (noche) 0xff6fcf97.toInt() else 0xff1b6e3c.toInt()
             Nivel.REVISA -> if (noche) 0xfff2c14e.toInt() else 0xff805300.toInt()
