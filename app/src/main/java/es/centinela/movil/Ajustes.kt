@@ -3,12 +3,14 @@ package es.centinela.movil
 import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import android.security.advancedprotection.AdvancedProtectionManager
 import es.centinela.nucleo.Nivel
 import es.centinela.nucleo.Resultado
 import es.centinela.nucleo.Seccion
+import es.centinela.nucleo.evaluarCertificados
 import java.security.KeyStore
 
 object Ajustes {
@@ -18,15 +20,24 @@ object Ajustes {
         intentar("Bloqueo de pantalla") { bloqueo(ctx) },
         intentar("Cifrado") { cifrado(ctx) },
         intentar("Depuración") { depuracion(ctx) },
-        intentar("Certificados añadidos") { certificados() },
         intentar("Protección avanzada") { proteccionAvanzada(ctx) },
-    )
+    ) + certificadosOError(ctx)
+
+    private fun certificadosOError(ctx: Context): List<Resultado> =
+        try {
+            certificados(ctx)
+        } catch (e: Exception) {
+            listOf(noSeLee("Certificados añadidos", e))
+        }
+
+    private fun noSeLee(que: String, e: Exception) =
+        r(Nivel.DESCONOCIDO, "$que: no se puede leer", "Este móvil no deja consultarlo (${e.javaClass.simpleName}).")
 
     private fun intentar(que: String, f: () -> Resultado?): Resultado? =
         try {
             f()
         } catch (e: Exception) {
-            r(Nivel.DESCONOCIDO, "$que: no se puede leer", "Este móvil no deja consultarlo (${e.javaClass.simpleName}).")
+            noSeLee(que, e)
         }
 
     private fun bloqueo(ctx: Context): Resultado =
@@ -67,7 +78,7 @@ object Ajustes {
             usb || wifi == true -> r(
                 Nivel.RIESGO, "Depuración activada",
                 "Activa por: ${listOfNotNull("USB".takeIf { usb }, "wifi".takeIf { wifi == true }).joinToString(" y ")}. Es la puerta más cómoda para copiar los datos.$duda",
-                "Ajustes > Opciones de desarrollador > desactívala y revoca las autorizaciones.",
+                "Ajustes > Opciones de desarrollador: pulsa «Revocar autorizaciones de depuración USB» y después apágala. Si no la activaste tú, alguien pudo hacerlo con tu móvil desbloqueado.",
             )
             opciones -> r(Nivel.REVISA, "Opciones de desarrollador abiertas", "La depuración está apagada, pero se activa con un toque.$duda", "Ciérralas si no las usas.")
             wifi == null -> r(Nivel.DESCONOCIDO, "Depuración USB apagada, wifi sin comprobar", "Las opciones de desarrollador están cerradas.$duda")
@@ -75,16 +86,19 @@ object Ajustes {
         }
     }
 
-    private fun certificados(): Resultado {
+    private fun certificados(ctx: Context): List<Resultado> {
         val almacen = KeyStore.getInstance("AndroidCAStore").apply { load(null, null) }
-        val puestos = almacen.aliases().toList().filter { it.startsWith("user:") }
-        if (puestos.isEmpty()) return r(Nivel.BIEN, "Sin certificados añadidos", "No hay autoridades añadidas por el usuario para leer tu tráfico. Las metidas en el propio sistema no las distingo.")
-        val nombres = puestos.mapNotNull { (almacen.getCertificate(it) as? java.security.cert.X509Certificate)?.subjectX500Principal?.name?.take(80) }
-        return r(
-            Nivel.RIESGO, "Certificados añadidos: ${puestos.size}",
-            "Permiten leer parte de tu tráfico cifrado: ${nombres.take(5).joinToString("; ")}.",
-            "Solo es normal si los puso tu empresa o una app de filtrado. Ajustes > Seguridad > Credenciales de confianza > Usuario.",
-        )
+        val nombres = almacen.aliases().toList().filter { it.startsWith("user:") }.map {
+            (almacen.getCertificate(it) as? java.security.cert.X509Certificate)?.subjectX500Principal?.name ?: "certificado ilegible"
+        }
+        return evaluarCertificados(nombres) { paquete ->
+            try {
+                ctx.packageManager.getPackageInfo(paquete, 0)
+                true
+            } catch (_: PackageManager.NameNotFoundException) {
+                false
+            }
+        }
     }
 
     private fun proteccionAvanzada(ctx: Context): Resultado? {
@@ -93,7 +107,7 @@ object Ajustes {
         return if (gestor.isAdvancedProtectionEnabled) {
             r(Nivel.BIEN, "Protección avanzada activada", "Android aplica sus defensas más duras.")
         } else {
-            r(Nivel.REVISA, "Protección avanzada apagada", "Tu Android la tiene y endurece varias defensas de golpe.", "Ajustes > Seguridad y privacidad > Protección avanzada.")
+            r(Nivel.REVISA, "Protección avanzada apagada", "Tu Android la tiene y endurece varias defensas de golpe.", "Ajustes > Seguridad y privacidad > Protección avanzada. Ojo: impide instalar apps de fuera de la tienda, también las versiones nuevas de Centinela.")
         }
     }
 }

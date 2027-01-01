@@ -23,20 +23,29 @@ class ParchesTest {
     @Test fun un_mes_por_detras_es_revisa() {
         val r = evaluarParche("2026-11-01", informe, hoy)
         assertEquals(Nivel.REVISA, r.nivel)
-        assertTrue(r.detalle, r.detalle.contains("parche: 2, críticos: 2"))
-        assertTrue(r.detalle.contains("Otros 1 solo"))
+        assertEquals(
+            "Parche instalado: 2026-11-01. Último publicado: 2026-12-01. Fallos del sistema corregidos después de tu parche: 2, críticos: 2. " +
+                "Ejemplos: CVE-2026-0003, CVE-2026-0004. Fallos de chips concretos, que solo cuentan si tu móvil los lleva: 1. " +
+                "Tu fabricante puede haber arreglado alguno por su cuenta.",
+            r.detalle,
+        )
     }
 
     @Test fun muy_atrasado_es_riesgo() {
         val r = evaluarParche("2026-01-05", informe, hoy)
         assertEquals(Nivel.RIESGO, r.nivel)
-        assertTrue(r.detalle.contains("Como mínimo"))
+        assertTrue(r.detalle.contains("al menos"))
+    }
+
+    @Test fun el_retraso_se_dice_en_dias_o_meses() {
+        assertEquals("Faltan parches desde hace 50 días", evaluarParche("2026-11-01", informe, LocalDate.parse("2027-01-20")).titulo)
+        assertEquals("Faltan parches desde hace 4 meses", evaluarParche("2026-08-01", informe, hoy).titulo)
     }
 
     @Test fun faltan_piezas_no_es_al_dia() {
         val r = evaluarParche("2026-12-01", informe, hoy)
         assertEquals(Nivel.REVISA, r.nivel)
-        assertTrue(r.detalle, r.detalle.contains("Hay 1 fallos"))
+        assertTrue(r.detalle, r.detalle.contains("corregidos después: 1. Solo"))
     }
 
     @Test fun android_abandonado_nunca_es_bien() {

@@ -1,6 +1,7 @@
 package es.centinela.nucleo
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -140,5 +141,87 @@ class RegistroTest {
         assertEquals(Nivel.DESCONOCIDO, x(Nivel.BIEN, Nivel.DESCONOCIDO).nivel)
         assertEquals(Nivel.DESCONOCIDO, x().nivel)
         assertTrue(x(Nivel.RIESGO, Nivel.DESCONOCIDO).frase.contains("Sin poder comprobar: 1"))
+    }
+
+    private fun de(s: Seccion, n: Nivel) = Resultado(s, n, "", "")
+
+    @Test fun resumen_separa_senales_de_puertas() {
+        // El primer informe real: nubia con depuración, AdGuard y parches viejos.
+        val real = resumir(
+            listOf(
+                de(Seccion.PARCHES, Nivel.RIESGO), de(Seccion.PARCHES, Nivel.REVISA), de(Seccion.KERNEL, Nivel.REVISA), de(Seccion.ARRANQUE, Nivel.BIEN),
+                de(Seccion.AJUSTES, Nivel.RIESGO), de(Seccion.APPS, Nivel.BIEN), de(Seccion.REGISTRO, Nivel.DESCONOCIDO),
+            ),
+        )
+        assertEquals(Nivel.RIESGO, real.nivel)
+        assertEquals("Hay puertas abiertas. Sin señales de intrusión en apps ni arranque.", real.corta)
+        assertEquals("No veo señales de intrusión en las apps ni en el arranque. Puertas abiertas que conviene cerrar: 2. Cosas que revisar: 2. Sin poder comprobar: 1.", real.frase)
+    }
+
+    @Test fun resumen_no_descarta_intrusos_sin_haber_mirado() {
+        val puerta = de(Seccion.AJUSTES, Nivel.RIESGO)
+        for (caso in listOf(
+            listOf(puerta),
+            listOf(puerta, de(Seccion.APPS, Nivel.BIEN)),
+            listOf(puerta, de(Seccion.APPS, Nivel.BIEN), de(Seccion.ARRANQUE, Nivel.DESCONOCIDO)),
+            listOf(puerta, de(Seccion.APPS, Nivel.BIEN), de(Seccion.ARRANQUE, Nivel.BIEN), de(Seccion.REGISTRO, Nivel.REVISA)),
+            listOf(puerta, de(Seccion.APPS, Nivel.RIESGO), de(Seccion.ARRANQUE, Nivel.BIEN)),
+        )) {
+            val r = resumir(caso)
+            assertFalse(r.frase, r.frase.contains("No veo"))
+            assertFalse(r.corta, r.corta.contains("Sin señales"))
+        }
+    }
+
+    @Test fun certificados() {
+        val adguard = "CN=AdGuard Personal CA,O=AdGuard,C=EN"
+        assertEquals(listOf(Nivel.BIEN), evaluarCertificados(emptyList()) { true }.map { it.nivel })
+        assertEquals(listOf(Nivel.REVISA), evaluarCertificados(listOf(adguard)) { it == "com.adguard.android" }.map { it.nivel })
+        assertEquals(listOf(Nivel.RIESGO), evaluarCertificados(listOf(adguard)) { false }.map { it.nivel })
+        assertEquals(listOf(Nivel.RIESGO, Nivel.REVISA), evaluarCertificados(listOf(adguard, "CN=Raro")) { true }.map { it.nivel })
+        assertEquals(listOf(Nivel.RIESGO), evaluarCertificados(listOf("CN=Falso,OU=AdGuard Personal CA")) { true }.map { it.nivel })
+        assertEquals(listOf(Nivel.REVISA), evaluarCertificados(listOf(adguard, "CN=AdGuard Intermediate CA,O=AdGuard")) { true }.map { it.nivel })
+        val repetido = evaluarCertificados(listOf(adguard, adguard)) { true }.single()
+        assertEquals(Nivel.RIESGO, repetido.nivel)
+        assertEquals(Clase.SENAL, repetido.clase)
+        val intermedio = "CN=AdGuard Intermediate CA,O=AdGuard"
+        assertEquals("Certificados de AdGuard: 3, con nombres repetidos", evaluarCertificados(listOf(adguard, intermedio, intermedio)) { true }.single().titulo)
+        val solo = evaluarCertificados(listOf(adguard)) { true }.single()
+        val ambos = evaluarCertificados(listOf(adguard, intermedio)) { true }.single()
+        assertFalse(solo.detalle.contains("Intermediate") || solo.consejo.contains("root"))
+        assertTrue(ambos.titulo.endsWith(": 2") && ambos.detalle.contains("Intermediate") && ambos.consejo.contains("root"))
+    }
+
+    private val bienTodo = listOf(de(Seccion.APPS, Nivel.BIEN), de(Seccion.ARRANQUE, Nivel.BIEN))
+
+    @Test fun certificado_desconocido_o_parche_que_no_cuadra_no_se_tranquiliza() {
+        val raro = evaluarCertificados(listOf("CN=Evil Proxy")) { false }
+        assertEquals("Hay posibles señales de intrusión. Míralas abajo.", resumir(bienTodo + raro).corta)
+        val a = Atestacion(NivelChip.ENTORNO_SEGURO, ByteArray(0), true, EstadoArranque.VERIFICADO, null, 202501, null, null)
+        val noCuadra = evaluarParcheFirmado(Cadena.Valida(a), "2026-12-01", true)!!
+        assertFalse(resumir(bienTodo + noCuadra).frase.contains("No veo"))
+        assertEquals("Hay puertas abiertas y cosas por aclarar.", resumir(bienTodo + noCuadra + de(Seccion.AJUSTES, Nivel.RIESGO)).corta)
+    }
+
+    @Test fun certificado_revocado_es_duda_y_no_tranquiliza() {
+        val r = resumir(listOf(de(Seccion.APPS, Nivel.BIEN), evaluarArranque(Cadena.Falsa("x", revocada = true), 0)))
+        assertEquals("Cosas que revisar: 1.", r.frase)
+        assertEquals(Nivel.REVISA, r.nivel)
+    }
+
+    @Test fun bootloader_abierto_es_puerta_pero_no_tranquiliza() {
+        val a = Atestacion(NivelChip.ENTORNO_SEGURO, ByteArray(0), false, EstadoArranque.SIN_VERIFICAR, null, null, null, null)
+        val r = resumir(listOf(de(Seccion.APPS, Nivel.BIEN), evaluarArranque(Cadena.Valida(a), 0)))
+        assertEquals(Nivel.RIESGO, r.nivel)
+        assertEquals("Hay puertas abiertas y cosas por aclarar.", r.corta)
+        assertEquals("Hay posibles señales de intrusión. Míralas abajo.", resumir(listOf(evaluarArranque(Cadena.Falsa("x"), 0))).corta)
+    }
+
+    @Test fun frases_cortas() {
+        assertEquals("No he encontrado indicios de problemas.", resumir(bienTodo).corta)
+        assertEquals("Hay cosas que revisar. Las tienes abajo.", resumir(bienTodo + de(Seccion.KERNEL, Nivel.REVISA)).corta)
+        assertEquals("Sin indicios en lo que he podido mirar. Falta algo por comprobar.", resumir(bienTodo + de(Seccion.KERNEL, Nivel.DESCONOCIDO)).corta)
+        assertEquals("Me falta por comprobar parte de lo principal.", resumir(listOf(de(Seccion.APPS, Nivel.BIEN), de(Seccion.ARRANQUE, Nivel.DESCONOCIDO))).corta)
+        assertEquals("No he podido comprobar lo principal.", resumir(Seccion.entries.map { de(it, Nivel.DESCONOCIDO) }).corta)
     }
 }

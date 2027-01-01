@@ -127,7 +127,8 @@ class AtestacionTest {
 
     @Test fun revocado_no_aconseja_borrar() {
         val r = evaluarArranque(Cadena.Falsa("x", revocada = true), 0)
-        assertEquals(Nivel.RIESGO, r.nivel)
+        assertEquals(Nivel.REVISA, r.nivel)
+        assertEquals(Clase.SENAL, r.clase)
         assertTrue(r.consejo.contains("no lo arregla"))
     }
 

@@ -41,6 +41,7 @@ class Portada(ctx: Context, noche: Boolean, alAnalizar: () -> Unit) : FrameLayou
         close()
     }
     private var encendida = false
+    private var analizando = false
     private var vaiven = 0f
     private var barrido: ValueAnimator? = null
 
@@ -54,6 +55,7 @@ class Portada(ctx: Context, noche: Boolean, alAnalizar: () -> Unit) : FrameLayou
         textSize = 18f
         isAllCaps = false
         stateListAnimator = null
+        minHeight = dp(56).toInt()
         setTextColor(if (noche) AZUL else CAL)
         val fondo = GradientDrawable().apply {
             cornerRadius = dp(6)
@@ -66,12 +68,13 @@ class Portada(ctx: Context, noche: Boolean, alAnalizar: () -> Unit) : FrameLayou
     init {
         setBackgroundColor(cielo)
         setWillNotDraw(false)
-        addView(estado, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT))
-        addView(analizar, LayoutParams(0, dp(56).toInt(), Gravity.BOTTOM))
+        addView(estado, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT))
+        addView(analizar, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.LEFT))
     }
 
     /** [nivel] null: todavía no hay resultado. */
     fun poner(texto: String, boton: String, analizando: Boolean, nivel: Nivel?) {
+        this.analizando = analizando
         if (estado.text.toString() != texto) estado.text = texto
         analizar.text = boton
         analizar.isEnabled = !analizando
@@ -92,7 +95,7 @@ class Portada(ctx: Context, noche: Boolean, alAnalizar: () -> Unit) : FrameLayou
     }
 
     private fun barrer() {
-        if (barrido != null || !isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) return
+        if (barrido != null || windowVisibility != View.VISIBLE || !ValueAnimator.areAnimatorsEnabled()) return
         barrido = ValueAnimator.ofFloat(0f, 1f, 0f, -1f, 0f).apply {
             duration = 3200
             repeatCount = ValueAnimator.INFINITE
@@ -110,6 +113,12 @@ class Portada(ctx: Context, noche: Boolean, alAnalizar: () -> Unit) : FrameLayou
         vaiven = 0f
     }
 
+    /** Se llama al aparecer y al irse a segundo plano: no gasta batería cuando no se ve. */
+    override fun onWindowVisibilityChanged(visible: Int) {
+        super.onWindowVisibilityChanged(visible)
+        if (visible == View.VISIBLE && analizando) barrer() else parar()
+    }
+
     override fun onDetachedFromWindow() {
         parar()
         super.onDetachedFromWindow()
@@ -118,6 +127,7 @@ class Portada(ctx: Context, noche: Boolean, alAnalizar: () -> Unit) : FrameLayou
     private var izquierda = 0f
     private var util = 0f
     private var altoLetra = 0f
+    private var altoSuelo = 0f
 
     override fun onMeasure(anchoSpec: Int, altoSpec: Int) {
         val ancho = MeasureSpec.getSize(anchoSpec)
@@ -140,7 +150,14 @@ class Portada(ctx: Context, noche: Boolean, alAnalizar: () -> Unit) : FrameLayou
             leftMargin = izquierda.toInt()
             bottomMargin = dp(14).toInt()
         }
-        val alto = arribaTorre() + dp(ALTO_TORRE) + dp(SUELO)
+        // Con la letra del sistema muy grande, la portada crece para que el botón no tape el texto.
+        val exacto = MeasureSpec.makeMeasureSpec(util.toInt(), MeasureSpec.EXACTLY)
+        val libre = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        estado.measure(MeasureSpec.makeMeasureSpec(estado.layoutParams.width, MeasureSpec.EXACTLY), libre)
+        analizar.measure(exacto, libre)
+        altoSuelo = analizar.measuredHeight + 2 * dp(14)
+        val finTexto = (estado.layoutParams as LayoutParams).topMargin + estado.measuredHeight + dp(12)
+        val alto = maxOf(arribaTorre() + dp(ALTO_TORRE), finTexto) + altoSuelo
         super.onMeasure(anchoSpec, MeasureSpec.makeMeasureSpec(alto.toInt(), MeasureSpec.EXACTLY))
     }
 
@@ -149,7 +166,7 @@ class Portada(ctx: Context, noche: Boolean, alAnalizar: () -> Unit) : FrameLayou
     override fun onDraw(c: Canvas) {
         val escala = dp(ALTO_TORRE) / 340f
         val x = izquierda + util - 130 * escala // su borde derecho cae en el margen
-        val y = arribaTorre()
+        val y = height - altoSuelo - dp(ALTO_TORRE)
         if (encendida) {
             val fx = x + 76 * escala
             val fy = y + 52 * escala
@@ -161,7 +178,7 @@ class Portada(ctx: Context, noche: Boolean, alAnalizar: () -> Unit) : FrameLayou
             trazo.close()
             c.drawPath(trazo, haz)
         }
-        c.drawRect(0f, height - dp(SUELO), width.toFloat(), height.toFloat(), suelo)
+        c.drawRect(0f, height - altoSuelo, width.toFloat(), height.toFloat(), suelo)
         c.drawText(NOMBRE, izquierda - caja.left, dp(16) - caja.top, letra)
         c.save()
         c.translate(x, y)
@@ -178,7 +195,6 @@ class Portada(ctx: Context, noche: Boolean, alAnalizar: () -> Unit) : FrameLayou
         const val NOMBRE = "CENTINELA"
         const val MARGEN = 20
         const val ALTO_TORRE = 300
-        const val SUELO = 84
         const val ORO = 0xfff4b81c.toInt()
         const val AZUL = 0xff14233f.toInt()
         const val CAL = 0xfffff1cc.toInt()

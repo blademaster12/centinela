@@ -131,14 +131,8 @@ class Pantalla : Activity() {
             hecho == null -> portada.poner("Aún no he mirado este móvil.", "Analizar", false, null)
             antiguo(hecho) != null -> portada.poner("El último análisis es antiguo. Repítelo.", "Repetir análisis", false, Nivel.DESCONOCIDO)
             else -> {
-                val nivel = resumir(hecho.resultados).nivel
-                val frase = when (nivel) {
-                    Nivel.RIESGO -> "Hay riesgos. Los tienes abajo."
-                    Nivel.REVISA -> "Hay cosas que revisar. Las tienes abajo."
-                    Nivel.DESCONOCIDO -> "Sin indicios en lo que he podido mirar. Falta algo por comprobar."
-                    Nivel.BIEN -> "No he encontrado indicios de problemas."
-                }
-                portada.poner(frase, "Repetir análisis", false, nivel)
+                val resumen = resumir(hecho.resultados)
+                portada.poner(resumen.corta, "Repetir análisis", false, resumen.nivel)
             }
         }
     }

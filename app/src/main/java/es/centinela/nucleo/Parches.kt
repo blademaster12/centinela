@@ -52,8 +52,8 @@ fun evaluarParche(parche: String?, informe: Informe?, hoy: LocalDate): Resultado
             val graves = otros.filter { it.severidad == "critical" }.flatMap { it.cves }.toSet().size
             return r(
                 Nivel.REVISA, "Sistema al día, puede que falten arreglos de piezas",
-                "Parche instalado: $fecha. Hay $total fallos corregidos después en chips y controladores" +
-                    (if (graves > 0) ", críticos: $graves" else "") + ". Solo te afectan si tu móvil lleva esas piezas.",
+                "Parche instalado: $fecha. Fallos de chips y controladores corregidos después: $total" +
+                    (if (graves > 0) ", críticos: $graves" else "") + ". Solo cuentan si tu móvil lleva esas piezas.",
                 AVISO_SISTEMA,
             )
         }
@@ -73,15 +73,18 @@ fun evaluarParche(parche: String?, informe: Informe?, hoy: LocalDate): Resultado
     val minimo = informe.masAntiguo?.let { fecha < it } == true
     val detalle = buildString {
         append("Parche instalado: $fecha. Último publicado: $publicado. ")
-        if (minimo) append("Como mínimo, ")
-        append("fallos del sistema corregidos después de tu parche: ${cves.size}")
-        append(if (criticos.isNotEmpty()) ", críticos: ${criticos.size}." else ".")
-        if (chips.isNotEmpty()) append(" Otros ${chips.size} solo te afectan si tu móvil lleva el chip correspondiente.")
+        append("Fallos del sistema corregidos después de tu parche: ")
+        if (minimo) append("al menos ")
+        append(cves.size)
+        if (criticos.isNotEmpty()) append(", críticos: ${criticos.size}")
+        append(".")
         val muestra = (criticos.ifEmpty { cves }).sorted().take(5)
         if (muestra.isNotEmpty()) append(" Ejemplos: ${muestra.joinToString()}.")
+        if (chips.isNotEmpty()) append(" Fallos de chips concretos, que solo cuentan si tu móvil los lleva: ${chips.size}.")
+        append(" Tu fabricante puede haber arreglado alguno por su cuenta.")
     }
     return if (retraso > 45) {
-        r(Nivel.RIESGO, "Faltan parches desde hace $retraso días", detalle, "$AVISO_SISTEMA Si no hay nada nuevo, tu fabricante va tarde o ha dejado de actualizar este modelo.")
+        r(Nivel.RIESGO, "Faltan parches desde hace ${if (retraso < 60) "$retraso días" else "${retraso / 30} meses"}", detalle, "$AVISO_SISTEMA Si no hay nada nuevo, tu fabricante va tarde o ha dejado de actualizar este modelo.")
     } else {
         r(Nivel.REVISA, "Hay un parche más nuevo", detalle, "$AVISO_SISTEMA Muchos fabricantes tardan unas semanas.")
     }
@@ -99,6 +102,6 @@ fun evaluarModulos(version: String?, informe: Informe?, hoy: LocalDate): Resulta
     return when {
         congelada(publicado, hoy) -> r(Nivel.DESCONOCIDO, "Módulos de Google Play: lista sin novedades", "$detalle La lista lleva meses sin cambios, así que estar al nivel no demuestra nada.")
         atraso <= 0 -> r(Nivel.BIEN, "Módulos de Google Play al día", detalle)
-        else -> r(Nivel.REVISA, "Módulos de Google Play atrasados", detalle, "Ajustes > Seguridad > Actualización del sistema de Google Play, y reinicia.")
+        else -> r(Nivel.REVISA, "Módulos de Google Play atrasados", if (atraso <= 45) "$detalle Ir un mes por detrás es habitual." else detalle, "Ajustes > Seguridad > Actualización del sistema de Google Play, y reinicia.")
     }
 }

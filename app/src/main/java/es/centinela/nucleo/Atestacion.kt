@@ -143,11 +143,11 @@ fun verificarCadena(
 /** [diasLista]: antigüedad de la lista de revocados, o null si no la hay. */
 fun evaluarArranque(c: Cadena, diasLista: Long?): Resultado {
     val listaRevocados = diasLista != null
-    fun r(n: Nivel, t: String, d: String, consejo: String = "") = Resultado(Seccion.ARRANQUE, n, t, d, consejo)
+    fun r(n: Nivel, t: String, d: String, consejo: String = "", clase: Clase = Clase.SENAL) = Resultado(Seccion.ARRANQUE, n, t, d, consejo, clase)
     val a = when (c) {
         is Cadena.Falsa -> return if (c.revocada) {
             r(
-                Nivel.RIESGO, "Certificado del chip revocado",
+                Nivel.REVISA, "Certificado del chip revocado",
                 "${c.motivo} Google los retira cuando la clave se filtra. Puede ser un problema del fabricante o un móvil modificado que usa una clave ajena. No puedo fiarme de lo que diga del arranque.",
                 "Borrar los datos no lo arregla. Pregunta al fabricante o a quien te lo vendió.",
             )
@@ -173,7 +173,7 @@ fun evaluarArranque(c: Cadena, diasLista: Long?): Resultado {
         !a.bloqueado || a.estado == EstadoArranque.SIN_VERIFICAR -> r(
             Nivel.RIESGO, "Bootloader abierto",
             "Cualquiera con el móvil en la mano puede meterle otro sistema. $pie",
-            "Si no lo abriste tú, desconfía del móvil. Cerrarlo borra todos los datos: haz copia antes, y no lo cierres con un sistema modificado porque puede no volver a arrancar.",
+            "Si no lo abriste tú, desconfía del móvil. Cerrarlo borra todos los datos: haz copia antes, y no lo cierres con un sistema modificado porque puede no volver a arrancar.", Clase.PUERTA,
         )
         a.estado == EstadoArranque.FALLIDO -> r(Nivel.RIESGO, "El arranque no pasa la verificación", "El sistema instalado no coincide con el firmado. $pie", "Restaura el sistema oficial del fabricante.")
         a.estado == EstadoArranque.CLAVE_PROPIA -> r(
@@ -214,7 +214,7 @@ fun evaluarParcheFirmado(c: Cadena, declarado: String?, conRevocados: Boolean): 
         Resultado(
             Seccion.PARCHES, Nivel.REVISA, "La fecha del parche no cuadra",
             "Android dice $fecha y el chip firma ${fechaChip(firmado)}.$cola",
-            "Reinicia y repite. Si sigue igual y no has modificado el móvil, desconfía.",
+            "Reinicia y repite. Si sigue igual y no has modificado el móvil, desconfía.", Clase.SENAL,
         )
     }
 }
