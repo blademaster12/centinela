@@ -23,9 +23,9 @@ private val DE_INTRUSION = setOf(Seccion.APPS, Seccion.ARRANQUE, Seccion.REGISTR
 
 /** Adónde llevar al usuario para arreglarlo. */
 enum class Accion(val texto: String) {
-    ACTUALIZAR_SISTEMA("Buscar actualización"),
-    DESARROLLADOR("Abrir opciones de desarrollador"),
-    SEGURIDAD("Abrir ajustes de seguridad"),
+    ACTUALIZAR_SISTEMA("Buscar parche"),
+    DESARROLLADOR("Abrir el ajuste"),
+    SEGURIDAD("Abrir Seguridad"),
     BLOQUEO("Poner un bloqueo"),
     VIGILANCIA("Ver la vigilancia"),
     VER_APP("Ver la app"),
@@ -57,7 +57,7 @@ fun tituloResultado(res: List<Resultado>): String {
     val riesgos = res.filter { it.nivel == Nivel.RIESGO }
     val capas = riesgos.map { it.seccion }.distinct().size
     return when {
-        riesgos.any { it.clase == Clase.SENAL } -> "Posibles señales de intrusión"
+        riesgos.any { it.clase == Clase.SENAL } -> "Puede que alguien haya entrado"
         capas == 1 -> "Esta capa está abierta"
         capas > 1 -> "Estas ${NUMEROS[capas]} capas están abiertas"
         res.any { it.nivel == Nivel.REVISA } -> "Nada abierto, pero hay cosas que revisar"

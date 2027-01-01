@@ -33,7 +33,7 @@ s('settings put secure immersive_mode_confirmations confirmed');s('locksettings 
 sh('install','-r','-t','e.apk',t=300)
 s('pm grant es.centinela.movil android.permission.POST_NOTIFICATIONS')
 abre();foto('inicio-vacio')
-toca('Más');foto('mas');atras()
+time.sleep(3);toca('Más');time.sleep(2);foto('mas');atras()
 toca('Permisos');time.sleep(5);foto('permisos');toca('Micrófono');time.sleep(5);foto('microfono');toca('Ver cuáles');foto('microfono-sistema')
 atras();atras();abre()
 toca('Vigilancia');foto('vig-apagada');toca('Encender vigilancia');time.sleep(3);foto('vig-encendida')
@@ -52,7 +52,23 @@ time.sleep(15);foto('resultado');baja();foto('resultado2');baja();baja();foto('r
 atras();time.sleep(2);foto('inicio-hecho')
 for c in ('Ajustes','Parches','Apps','Kernel','Arranque','USB'):
     toca(c);foto('capa-'+c);atras()
-toca('Versión');foto('version');toca('Buscar actualización');foto('buscando');time.sleep(6);foto('version-fin');atras()
+
+# descarga lenta desde este ordenador
+import http.server,threading
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self,*a): pass
+    def do_GET(self):
+        d=open('version.json' if self.path.endswith('.json') else 'nueva.apk','rb').read()
+        self.send_response(200);self.send_header('Content-Length',str(len(d)));self.end_headers()
+        if self.path.endswith('.json'): time.sleep(4);self.wfile.write(d);return
+        try:
+            for i in range(0,len(d),16384): self.wfile.write(d[i:i+16384]);time.sleep(.22)
+        except OSError: pass
+threading.Thread(target=http.server.ThreadingHTTPServer(('0.0.0.0',8000),H).serve_forever,daemon=True).start()
+s('appops set '+P+' REQUEST_INSTALL_PACKAGES allow')
+toca('Versión');toca('Buscar actualización');foto('v-buscando');time.sleep(8);foto('v-bajando');time.sleep(6);foto('v-bajando2')
+x=arbol();toca('Cancelar descarga');time.sleep(2);foto('v-cancelada')
+toca('Buscar actualización');time.sleep(75);foto('v-instalar');toca('Update') or toca('INSTALL') or toca('Install');time.sleep(12);print(s('dumpsys package '+P+' | grep versionName'));abre();toca('Versión');foto('v-nueva');toca('Volver')
 # letra al 200 %
 s('settings put system font_scale 2.0');time.sleep(4);abre();foto('grande-inicio');baja();foto('grande-inicio2');baja();foto('grande-inicio3')
 s('input swipe 500 500 500 1900 200');s('input swipe 500 500 500 1900 200')

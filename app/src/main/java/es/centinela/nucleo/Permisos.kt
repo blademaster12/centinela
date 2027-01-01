@@ -10,8 +10,8 @@ enum class Acceso(val titulo: String, val una: String, val varias: String, priva
     ),
     MENSAJES("SMS", "lee tus SMS", "leen tus SMS", setOf("android.permission.READ_SMS", "android.permission.RECEIVE_SMS")),
     LLAMADAS("Llamadas", "ve tus llamadas", "ven tus llamadas", setOf("android.permission.READ_CALL_LOG")),
-    PANTALLA("Pantalla", "puede leer tu pantalla", "pueden leer tu pantalla", emptySet()),
-    AVISOS("Avisos", "lee tus notificaciones", "leen tus notificaciones", emptySet());
+    PANTALLA("Leer la pantalla", "puede leer tu pantalla", "pueden leer tu pantalla", emptySet()),
+    AVISOS("Leer notificaciones", "lee tus notificaciones", "leen tus notificaciones", emptySet());
 
     fun loTiene(app: AppInstalada): Boolean = when (this) {
         PANTALLA -> app.accesibilidad
@@ -27,13 +27,15 @@ fun conAcceso(apps: List<AppInstalada>, acceso: Acceso, propia: String): List<Ap
     apps.filter { it.paquete != propia && acceso.loTiene(it) }.map { app ->
         val fuera = !app.deSistema && !deOrigenConocido(app.instalador, app.instaladorDelMovil)
         val origen = when {
-            app.deSistema -> "Venía con el móvil"
+            app.deSistema -> null // van bajo su propio título
             fuera -> "Fuera de tienda"
             else -> "De tienda"
         }
         val aproximada = acceso == Acceso.UBICACION && "android.permission.ACCESS_FINE_LOCATION" !in app.permisos
         val siempre = acceso == Acceso.UBICACION && "android.permission.ACCESS_BACKGROUND_LOCATION" in app.permisos
-        AppConAcceso(app.paquete, app.nombre, origen + (if (aproximada) ", ubicación aproximada" else "") + (if (siempre) ", también en segundo plano" else ""), app.deSistema, fuera)
+        val nota = listOfNotNull(origen, "ubicación aproximada".takeIf { aproximada }, "también en segundo plano".takeIf { siempre })
+            .joinToString(", ").replaceFirstChar { it.uppercase() }
+        AppConAcceso(app.paquete, app.nombre, nota, app.deSistema, fuera)
     }.sortedWith(compareBy({ it.deSistema }, { !it.fueraDeTienda }, { it.nombre.lowercase() }))
 
 fun tituloAcceso(acceso: Acceso, cuantas: Int): String = when (cuantas) {

@@ -24,7 +24,13 @@ jobs:
           cp app/build/reports/lint-results-release.txt salida/ 2>/dev/null || true
           B=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           keytool -genkeypair -storetype PKCS12 -keystore k.p12 -alias a -keyalg RSA -validity 9 -dname CN=p -storepass pruebas
-          "$B/zipalign" -f -p 4 "salida/sin-firmar-$CODIGO.apk" e.apk; "$B/apksigner" sign --ks k.p12 --ks-pass pass:pruebas e.apk
+          # Copia solo para probar la actualización contra un servidor local
+          A=app/src/main/java/es/centinela/movil/Actualizador.kt
+          sed -i 's#https://github.com/blademaster12/centinela/releases#http://10.0.2.2:8000#' $A; sed -i 's/usesCleartextTraffic="false"/usesCleartextTraffic="true"/' app/src/main/AndroidManifest.xml
+          firma() { "$B/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk $1; "$B/apksigner" sign --ks k.p12 --ks-pass pass:pruebas $1; }
+          bash ./gradlew --no-daemon assembleRelease -q; firma e.apk
+          CODIGO=$((CODIGO+100)) bash ./gradlew --no-daemon assembleRelease -q; firma nueva.apk
+          echo "{\"codigo\":$((CODIGO+100)),\"nombre\":\"0.1.$((CODIGO+100))\",\"sha256\":\"$(sha256sum nueva.apk | cut -d' ' -f1)\"}" > version.json
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
       - run: bash prueba/emu.sh 36 "system-images;android-36;google_apis;x86_64" || true
       - run: bash prueba/emu.sh 28 "system-images;android-28;default;x86_64" || true

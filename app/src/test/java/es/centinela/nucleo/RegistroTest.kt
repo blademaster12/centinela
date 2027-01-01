@@ -143,7 +143,7 @@ class RegistroTest {
     @Test fun titulo_del_resultado() {
         assertEquals("Estas dos capas están abiertas", tituloResultado(listOf(de(Seccion.PARCHES, Nivel.RIESGO), de(Seccion.AJUSTES, Nivel.RIESGO), de(Seccion.AJUSTES, Nivel.RIESGO))))
         assertEquals("Esta capa está abierta", tituloResultado(listOf(de(Seccion.PARCHES, Nivel.RIESGO))))
-        assertEquals("Posibles señales de intrusión", tituloResultado(listOf(de(Seccion.PARCHES, Nivel.RIESGO), de(Seccion.APPS, Nivel.RIESGO))))
+        assertEquals("Puede que alguien haya entrado", tituloResultado(listOf(de(Seccion.PARCHES, Nivel.RIESGO), de(Seccion.APPS, Nivel.RIESGO))))
         assertEquals("Nada abierto en lo que he podido mirar", tituloResultado(listOf(de(Seccion.APPS, Nivel.DESCONOCIDO))))
         assertEquals(Nivel.RIESGO, listOf(de(Seccion.APPS, Nivel.BIEN), de(Seccion.APPS, Nivel.RIESGO)).peorDe(Seccion.APPS)!!.nivel)
         assertNull(listOf(de(Seccion.APPS, Nivel.BIEN)).peorDe(Seccion.KERNEL))

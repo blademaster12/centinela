@@ -234,7 +234,7 @@ object Actualizador {
                     if (cancelada) throw Parar("Has cancelado la descarga.")
                     destino.write(trozo, 0, n)
                     if (alAvanzar != null && largo > 0) {
-                        val p = (total * 100 / largo).toInt().coerceIn(0, 100)
+                        val p = (total * 100L / largo).toInt().coerceIn(0, 100)
                         if (p != dicho) alAvanzar(p)
                         dicho = p
                     }

@@ -272,10 +272,12 @@ class VistaPieza(ctx: Context) : VistaViva(ctx) {
         val d = w * .51f
         val g = w * .115f
         val x = width / 2f
-        val abajo = height - d - g * 1.5f
+        val quieta = p == null && !viva
+        // Sin descarga solo hay dos capas: van centradas.
+        val abajo = if (quieta) height / 2f + d * .4f else height - d - g * 1.5f
         val tapa = abajo - d * .75f
         losa.dibujar(c, x, abajo, w, d, g, Tono.AZUL, Seccion.ARRANQUE)
-        if (p == null && !viva) {
+        if (quieta) {
             losa.dibujar(c, x, tapa, w, d, g, Tono.AZUL, Seccion.APPS)
             return
         }

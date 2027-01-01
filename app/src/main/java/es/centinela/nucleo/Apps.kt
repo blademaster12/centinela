@@ -156,7 +156,7 @@ fun evaluarApps(apps: List<AppInstalada>, ind: Indicadores, hoy: LocalDate, prop
     }
     if (coincidencias == 0) {
         salida += r(
-            Nivel.BIEN, "Sin coincidencias con spyware conocido",
+            Nivel.BIEN, "Ninguna en las listas de espionaje",
             "He mirado ${otras.size} apps contra ${ind.paquetes.size} nombres, ${ind.certificados.size} firmas y ${ind.archivos.size} archivos (listas consultadas el ${ind.fecha}). " +
                 "El spyware metido en el propio sistema no aparece aquí, y tampoco las apps de otros usuarios o del perfil de trabajo.",
         )

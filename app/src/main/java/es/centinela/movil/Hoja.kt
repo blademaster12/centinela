@@ -67,10 +67,9 @@ abstract class Hoja : Activity() {
 
     override fun onCreate(estado: Bundle?) {
         super.onCreate(estado)
-        columna = vertical()
+        columna = vertical().apply { setPadding(0, dp(12), 0, dp(20)) } // dentro, para que nada pase bajo el reloj ni los botones
         val desliza = ScrollView(this).apply {
             isFillViewport = true
-            clipToPadding = false
             isVerticalScrollBarEnabled = false
             addView(columna, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -85,8 +84,8 @@ abstract class Hoja : Activity() {
             View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         v.setOnApplyWindowInsetsListener { _, i ->
             v.setPadding(
-                i.systemWindowInsetLeft + dp(26), i.systemWindowInsetTop + dp(12),
-                i.systemWindowInsetRight + dp(26), i.systemWindowInsetBottom + dp(20),
+                i.systemWindowInsetLeft + dp(26), i.systemWindowInsetTop,
+                i.systemWindowInsetRight + dp(26), i.systemWindowInsetBottom,
             )
             i
         }

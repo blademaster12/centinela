@@ -38,7 +38,7 @@ class Pantalla : Hoja() {
             estados += estadoCapa
             val fila = vertical().apply {
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(70)
+                minimumHeight = dp(if (resources.configuration.screenHeightDp < 720) 54 else 70)
                 setPadding(media * 2 + dp(32), dp(4), 0, dp(4))
                 background = pulsable()
                 addView(subtitulo(s.capa, 18f).apply { isAccessibilityHeading = false }, ancho())
