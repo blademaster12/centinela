@@ -237,6 +237,11 @@ class Vigilancia : Service() {
                 false // Android no deja lanzarlo ahora mismo desde segundo plano
             }
 
+        /** Si el móvil la paró por su cuenta, la relanza. */
+        fun asegurar(ctx: Context) {
+            if (!enMarcha && Diario(ctx).activada) arrancar(ctx)
+        }
+
         /** Alarma inexacta: sigue llegando con el móvil en reposo y no pide permisos. */
         fun programarLatido(ctx: Context) = ctx.getSystemService(AlarmManager::class.java)
             .setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + 30 * 60_000L, latido(ctx))

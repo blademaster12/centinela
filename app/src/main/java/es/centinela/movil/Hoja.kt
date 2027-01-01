@@ -52,6 +52,7 @@ val Seccion.capa: String
 fun colorTexto(n: Nivel?): Int = when (n) {
     Nivel.RIESGO -> ROSA
     Nivel.REVISA -> AMBAR
+    Nivel.BIEN -> Tono.VERDE.cara
     else -> GUIA
 }
 
@@ -94,6 +95,12 @@ abstract class Hoja : Activity() {
     protected fun abrir(pantalla: Class<out Activity>, preparar: Intent.() -> Unit = {}) =
         startActivity(Intent(this, pantalla).apply(preparar))
 
+    /** Vuelve al inicio aunque haya otras pantallas en medio. */
+    protected fun irAlInicio() {
+        startActivity(Intent(this, Pantalla::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        finish()
+    }
+
     /** Desde un aviso no hay pantalla anterior: se abre el inicio. */
     protected fun volver() {
         if (isTaskRoot) abrir(Pantalla::class.java)
@@ -102,6 +109,7 @@ abstract class Hoja : Activity() {
 
     /** Enlace de vuelta y título. Devuelve el título. */
     protected fun cabecera(titulo: String, vuelta: String = "Volver", alVolver: () -> Unit = ::volver): TextView {
+        if (titulo.isNotEmpty()) title = titulo // lo que anuncia TalkBack al entrar
         columna.addView(enlace(vuelta, alVolver).apply {
             val flecha = resources.getDrawable(R.drawable.ic_vuelta, theme)
             flecha.setBounds(0, 0, dp(20), dp(20))
@@ -134,12 +142,12 @@ abstract class Hoja : Activity() {
         typeface = letra
     }
 
-    protected fun boton(t: String, fondo: Int = CLARO, tinta: Int = MARINO, alto: Int = 58, tam: Float = 18f, f: () -> Unit) = Button(this).apply {
+    protected fun boton(t: String, fondo: Int = CLARO, tinta: Int = MARINO, alto: Int = 58, tam: Float = 18f, estrecha: Boolean = false, f: () -> Unit) = Button(this).apply {
         text = t
         textSize = tam
         isAllCaps = false
-        typeface = titular
-        setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(GUIA, tinta)))
+        typeface = if (estrecha) fuerte else titular
+        setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(if (tinta == MARINO) 0xff4a5a86.toInt() else GUIA, tinta)))
         minHeight = dp(alto)
         minimumHeight = dp(alto)
         minWidth = 0
@@ -239,12 +247,18 @@ abstract class Hoja : Activity() {
         AlertDialog.Builder(this).setMessage("Este móvil no deja abrir sus ajustes desde aquí. Ábrelos tú.").setPositiveButton("Cerrar", null).show()
     }
 
-    protected fun verApp(paquete: String) =
+    protected fun verApp(paquete: String) {
+        Analisis.caducar()
         abrirAjuste(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$paquete")))
+    }
 
-    protected fun abrirAjustePorNombre(accion: String) = abrirAjuste(Intent(accion))
+    protected fun abrirAjustePorNombre(accion: String) {
+        Analisis.caducar()
+        abrirAjuste(Intent(accion))
+    }
 
     protected fun hacer(r: Resultado) {
+        if (r.accion != Accion.VIGILANCIA) Analisis.caducar()
         when (r.accion) {
             Accion.ACTUALIZAR_SISTEMA -> abrirAjuste(Intent("android.settings.SYSTEM_UPDATE_SETTINGS"), Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
             Accion.DESARROLLADOR -> abrirAjuste(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))

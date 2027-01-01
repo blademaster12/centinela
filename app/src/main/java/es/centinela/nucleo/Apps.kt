@@ -152,7 +152,7 @@ fun evaluarApps(apps: List<AppInstalada>, ind: Indicadores, hoy: LocalDate, prop
     }
     val edad = ChronoUnit.DAYS.between(ind.fecha, hoy)
     if (edad > 90) {
-        salida += r(Nivel.REVISA, "Listas de spyware antiguas", "Se consultaron el ${ind.fecha}, hace $edad días. El spyware más nuevo no estará.", "Ejecuta herramientas/actualizar_listas.py y vuelve a compilar la app. Solo compilar no basta.")
+        salida += r(Nivel.REVISA, "Listas de spyware antiguas", "Se consultaron el ${ind.fecha}, hace $edad días. El spyware más nuevo no estará.", "Busca una versión nueva de Centinela en la pantalla Versión: las listas vienen dentro.")
     }
     if (coincidencias == 0) {
         salida += r(

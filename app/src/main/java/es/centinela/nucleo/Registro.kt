@@ -133,6 +133,18 @@ fun contestar(e: Evento, eraYo: Boolean, ahora: Long): Evento =
 fun respuestas(eventos: List<Evento>): Map<Pair<Long, String>, Boolean> =
     eventos.filter { it.tipo in RESPUESTAS && it.desde != null }.associate { (it.desde!! to it.detalle) to (it.tipo == Tipo.RECONOCIDA) }
 
+/** Conexiones que el usuario dijo que no eran suyas y después cambió a que sí. */
+private fun cambiadas(eventos: List<Evento>): Set<Pair<Long, String>> {
+    val negadas = eventos.filter { it.tipo == Tipo.NO_RECONOCIDA && it.desde != null }.map { it.desde!! to it.detalle }
+    return negadas.filter { respuestas(eventos)[it] == true }.toSet()
+}
+
+/** Lo que pide atención aunque ya se haya contestado: apps de las listas y conexiones negadas, lo más nuevo primero. */
+fun alertas(eventos: List<Evento>, ahora: Long): List<Evento> {
+    val dadas = respuestas(eventos)
+    return eventos.filter { ahora - it.hora < MES && (it.tipo == Tipo.APP_SOSPECHOSA || it.tipo in FISICOS && dadas[it.hora to nombre(it)] == false) }.asReversed()
+}
+
 /** Conexiones con el móvil bloqueado que nadie ha contestado, de la más nueva a la más vieja. */
 fun pendientes(eventos: List<Evento>, ahora: Long): List<Evento> {
     val dadas = respuestas(eventos)
@@ -183,17 +195,23 @@ fun evaluarRegistro(eventos: List<Evento>, activada: Boolean, enMarcha: Boolean,
     if (raros.isNotEmpty()) salida += r(Nivel.REVISA, "Eventos con hora imposible: ${raros.size}", lista(raros), "El reloj estaba mal al apuntarlos o alguien lo cambió.")
 
     val malas = ultimos.filter { it.tipo == Tipo.APP_SOSPECHOSA }
-    if (malas.isNotEmpty()) salida += r(Nivel.RIESGO, "Se instaló una app de las listas: ${malas.size}", lista(malas), "Mira el apartado Aplicaciones. Aunque ya no esté, apunta la fecha.")
+    if (malas.isNotEmpty()) salida += r(Nivel.RIESGO, "Se instaló una app de las listas: ${malas.size}", lista(malas), "Mira la capa Apps. Aunque ya no esté, apunta la fecha.")
     val dadas = respuestas(eventos)
     val ajenas = ultimos.filter { it.tipo in FISICOS && dadas[it.hora to nombre(it)] == false }
     if (ajenas.isNotEmpty()) salida += r(
         Nivel.RIESGO, "Conexiones que no reconoces: ${ajenas.size}", lista(ajenas),
-        "Alguien tuvo tu móvil en la mano. Cambia el bloqueo de pantalla por una contraseña larga, apaga la depuración USB y mira si hay apps que no conozcas. Si puede acabar en denuncia, no restablezcas el móvil: borrarías las pruebas.",
+        "Puede que alguien tuviera tu móvil en la mano, o que un aparato Bluetooth se conectara solo. Si no lo aclaras, cambia el bloqueo de pantalla por una contraseña larga, apaga la depuración USB y mira si hay apps que no conozcas. Si puede acabar en denuncia, no restablezcas el móvil: borrarías las pruebas.",
     )
     val fisicos = ultimos.filter { it.bloqueado && it.tipo in FISICOS && (it.hora to nombre(it)) !in dadas }
     if (fisicos.isNotEmpty()) salida += r(
         Nivel.REVISA, "Conexiones con el móvil bloqueado: ${fisicos.size}", lista(fisicos),
         "Contesta en Vigilancia si eras tú. Puede ser tu ordenador, tu coche o tus accesorios. Si a esa hora no tenías tú el móvil, alguien le conectó algo. No puedo saber qué equipo era.",
+    )
+    val tuyas = ultimos.filter { it.tipo in FISICOS && dadas[it.hora to nombre(it)] == true }
+    val (dudosas, claras) = tuyas.partition { (it.hora to nombre(it)) in cambiadas(eventos) }
+    if (dudosas.isNotEmpty()) salida += r(
+        Nivel.REVISA, "Respuestas cambiadas: ${dudosas.size}", lista(dudosas),
+        "Primero se dijo que no eras tú y después que sí. Si no lo cambiaste tú, alguien usó Centinela en tu móvil.",
     )
     val instaladas = ultimos.filter { it.tipo == Tipo.APP_BLOQUEADO }
     if (instaladas.isNotEmpty()) salida += r(
@@ -222,9 +240,17 @@ fun evaluarRegistro(eventos: List<Evento>, activada: Boolean, enMarcha: Boolean,
         salida += when {
             inicio == null -> r(Nivel.DESCONOCIDO, "Registro vacío", "No sé desde cuándo vigilo. Apaga y enciende la vigilancia.")
             ahora - inicio < DIA -> r(Nivel.DESCONOCIDO, "Vigilancia recién activada", "Solo apunto desde el ${hora(inicio)}. De antes no sé nada.")
-            else -> r(Nivel.BIEN, "Nada raro apuntado", "Desde el ${hora(maxOf(inicio, ahora - MES))}${if (cortes > 0) ", con cortes de menos de 2 horas: $cortes" else ""}. No veo los concentradores USB ni los cargadores que no usan datos.")
+            else -> r(Nivel.BIEN, if (claras.isEmpty()) "Nada raro apuntado" else "Nada más apuntado", "Desde el ${hora(maxOf(inicio, ahora - MES))}${if (cortes > 0) ", con cortes de menos de 2 horas: $cortes" else ""}. No veo los concentradores USB ni los cargadores que no usan datos.")
         }
     }
+    if (claras.isNotEmpty()) salida += r(
+        Nivel.BIEN, "Conexiones que diste por tuyas: ${claras.size}",
+        claras.takeLast(5).joinToString("\n") { e ->
+            val dicho = eventos.last { it.tipo == Tipo.RECONOCIDA && it.desde == e.hora && it.detalle == nombre(e) }
+            "${describir(e)}. Contestado el ${hora(dicho.hora)}"
+        },
+        "Si no lo contestaste tú, alguien usó Centinela en tu móvil. Puedes cambiarlo en Vigilancia.",
+    )
     return salida
 }
 

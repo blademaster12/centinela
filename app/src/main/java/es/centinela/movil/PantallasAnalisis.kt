@@ -24,6 +24,7 @@ import java.util.Date
 
 /** Por qué ya no vale un análisis, o null si sigue siendo reciente. */
 fun antiguo(ctx: Context, hecho: Analisis.Hecho): String? = when {
+    hecho.caducado -> "Después has abierto los ajustes, y algo puede haber cambiado."
     Diario(ctx).leer().eventos.lastOrNull() != hecho.ultimoEvento -> "Después se han apuntado cosas en el registro."
     System.currentTimeMillis() - hecho.hora !in 0..3_600_000L -> "Las cosas pueden haber cambiado."
     else -> null
@@ -58,6 +59,7 @@ class PantallaEscaneo : Hoja() {
 
     override fun onCreate(estado: Bundle?) {
         super.onCreate(estado)
+        title = "Análisis"
         titulo = cabecera("", "Parar") {
             Analisis.parar()
             volver()
@@ -98,8 +100,7 @@ class PantallaEscaneo : Hoja() {
         titulo.text = ENTRADA.getValue(capa)
         que.text = "${mostrada + 1} de ${Analisis.CAPAS.size}. ${QUE_MIRA.getValue(capa)}"
         vista.poner(mostrada, Analisis.CAPAS.take(mostrada).map { s ->
-            val n = Analisis.parciales.peorDe(s)?.nivel
-            if (n == Nivel.BIEN) Tono.VERDE else tono(n)
+            tono(Analisis.parciales.peorDe(s)?.nivel)
         })
         val anterior = Analisis.CAPAS.getOrNull(mostrada - 1)
         val peor = anterior?.let { Analisis.parciales.peorDe(it) }
@@ -126,10 +127,10 @@ class PantallaEscaneo : Hoja() {
         val ENTRADA = mapOf(
             Seccion.REGISTRO to "Repasando el USB",
             Seccion.ARRANQUE to "Preguntando al chip",
-            Seccion.KERNEL to "Entrando en el kernel",
+            Seccion.KERNEL to "Mirando el kernel",
             Seccion.PARCHES to "Contando parches",
             Seccion.APPS to "Mirando tus apps",
-            Seccion.AJUSTES to "Entrando en los ajustes",
+            Seccion.AJUSTES to "Mirando tus ajustes",
         )
         val QUE_MIRA = mapOf(
             Seccion.REGISTRO to "Conexiones y reinicios",
@@ -149,29 +150,34 @@ class PantallaResultado : Hoja() {
         columna.removeAllViews()
         val hecho = Analisis.ultimo ?: return volver()
         val res = hecho.resultados
-        cabecera(tituloResultado(res), "Inicio")
+        cabecera(tituloResultado(res), "Inicio", ::irAlInicio)
         columna.addView(parrafo(resumir(res).frase), ancho(10))
         val viejo = antiguo(this, hecho)
-        if (viejo != null) columna.addView(negrita("Este análisis es antiguo, del ${cuando(hecho.hora)}. $viejo", AMBAR), ancho(10))
+        if (viejo != null) {
+            columna.addView(negrita("Este análisis es antiguo, del ${cuando(hecho.hora)}. $viejo", AMBAR), ancho(10))
+            columna.addView(repetir(), ancho(14))
+        }
 
         // Primero las señales de intrusión y después las puertas abiertas.
-        res.filter { it.nivel == Nivel.RIESGO }.sortedBy { it.clase != Clase.SENAL }.forEach { columna.addView(grave(it), ancho(26)) }
+        res.filter { it.nivel == Nivel.RIESGO }.sortedBy { it.clase != Clase.SENAL }.forEach { columna.addView(grave(it, viejo != null), ancho(26)) }
         grupo("Para revisar", res, Nivel.REVISA, AMBAR)
         grupo("Sin poder comprobar", res, Nivel.DESCONOCIDO, SUAVE)
         grupo("Bien", res, Nivel.BIEN, SUAVE)
 
         columna.addView(parrafo("Busco indicios. Un spyware metido en el sistema puede engañarme, así que no puedo demostrar que el móvil esté limpio.", tam = 15f), ancho(26))
         columna.addView(View(this), relleno())
-        columna.addView(boton("Analizar otra vez") {
-            abrir(PantallaEscaneo::class.java)
-            finish()
-        }, ancho(22))
+        if (viejo == null) columna.addView(repetir(), ancho(22))
         columna.addView(hueco("Compartir informe") { compartir(hecho) }, ancho(10))
     }
 
-    private fun grave(r: Resultado): View = LinearLayout(this).apply {
+    private fun repetir() = boton("Analizar otra vez") {
+        abrir(PantallaEscaneo::class.java)
+        finish()
+    }
+
+    private fun grave(r: Resultado, viejo: Boolean): View = LinearLayout(this).apply {
         orientation = if (letraGrande) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        addView(VistaCapa(this@PantallaResultado, r.seccion, Tono.ROJO), LinearLayout.LayoutParams(dp(122), dp(82)).apply { marginEnd = dp(18); topMargin = dp(4) })
+        addView(VistaCapa(this@PantallaResultado, r.seccion, if (viejo) Tono.GRIS else Tono.ROJO), LinearLayout.LayoutParams(dp(122), dp(82)).apply { marginEnd = dp(18); topMargin = dp(4) })
         addView(vertical().apply {
             addView(negrita(r.seccion.capa, ROSA, 15f), ancho())
             addView(subtitulo(r.titulo), ancho(2))

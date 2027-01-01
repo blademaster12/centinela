@@ -2,6 +2,7 @@ package es.centinela.movil
 
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -17,6 +18,7 @@ class Pantalla : Hoja() {
     private lateinit var frase: TextView
     private lateinit var pila: Pila
     private lateinit var analizar: Button
+    private lateinit var verResultado: View
     private val estados = ArrayList<TextView>()
     private val alCambiar: () -> Unit = { refrescar() }
 
@@ -25,8 +27,13 @@ class Pantalla : Hoja() {
 
     override fun onCreate(estado: Bundle?) {
         super.onCreate(estado)
-        val mas = enlace("Más") { abrir(PantallaMas::class.java) }.apply { setPadding(dp(14), 0, 0, 0) }
-        columna.addView(mas, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.END })
+        val justo = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
+        verResultado = enlace("Ver resultado") { abrir(PantallaResultado::class.java) }
+        columna.addView(LinearLayout(this).apply {
+            addView(verResultado, justo())
+            addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
+            addView(enlace("Más") { abrir(PantallaMas::class.java) }.apply { setPadding(dp(14), 0, 0, 0) }, justo())
+        }, ancho())
         columna.addView(titulo("Tu móvil, capa por capa"), ancho())
         frase = parrafo("")
         columna.addView(frase, ancho(10))
@@ -34,7 +41,7 @@ class Pantalla : Hoja() {
         val media = if (letraGrande) dp(44) else minOf(dp(86), ((minOf(resources.configuration.screenWidthDp, resources.configuration.screenHeightDp) - 52) * .24f).let { (it * resources.displayMetrics.density).toInt() })
         pila = Pila(this, media.toFloat()).apply { setPadding(0, dp(14), 0, dp(14)) }
         for (s in capas) {
-            val estadoCapa = parrafo("", GUIA, 15f).apply { if (!letraGrande) maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+            val estadoCapa = parrafo("", GUIA, 15f).apply { if (!letraGrande) maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END }
             estados += estadoCapa
             val fila = vertical().apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -51,11 +58,12 @@ class Pantalla : Hoja() {
 
         analizar = boton("Analizar") { abrir(PantallaEscaneo::class.java) }
         columna.addView(analizar, ancho(8))
-        val entradas = LinearLayout(this).apply { orientation = if (letraGrande) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
+        val enColumna = resources.configuration.fontScale > 1.2f // «Vigilancia» no cabe en un tercio
+        val entradas = LinearLayout(this).apply { orientation = if (enColumna) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
         listOf("Vigilancia" to PantallaVigilancia::class.java, "Permisos" to PantallaPermisos::class.java, "Versión" to PantallaVersion::class.java)
             .forEachIndexed { i, (nombre, destino) ->
-                entradas.addView(boton(nombre, TECLA, CLARO, 52, 15f) { abrir(destino) }.apply { setPadding(dp(4), dp(8), dp(4), dp(8)) }, peso(1f).apply {
-                    if (letraGrande) topMargin = dp(10) else if (i > 0) marginStart = dp(10)
+                entradas.addView(boton(nombre, TECLA, CLARO, 52, 15f, estrecha = true) { abrir(destino) }.apply { setPadding(dp(4), dp(8), dp(4), dp(8)) }, (if (enColumna) ancho() else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)).apply {
+                    if (enColumna) topMargin = dp(10) else if (i > 0) marginStart = dp(10)
                 })
             }
         columna.addView(entradas, ancho(10))
@@ -70,6 +78,7 @@ class Pantalla : Hoja() {
     }
 
     private fun refrescar() {
+        verResultado.visibility = if (Analisis.ultimo == null) View.INVISIBLE else View.VISIBLE
         val hecho = Analisis.ultimo
         val viejo = hecho?.let { antiguo(this, it) }
         frase.text = when {
@@ -93,6 +102,7 @@ class Pantalla : Hoja() {
 
     override fun onStart() {
         super.onStart()
+        Vigilancia.asegurar(this)
         Analisis.alCambiar = alCambiar
         refrescar()
     }

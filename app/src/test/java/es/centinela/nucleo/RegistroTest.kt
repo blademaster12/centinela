@@ -126,11 +126,17 @@ class RegistroTest {
         assertEquals(listOf(teclado, cable), pendientes(listOf(activa, cable, teclado), t))
         val si = contestar(cable, true, t - 10)
         assertEquals(listOf(teclado), pendientes(listOf(activa, cable, teclado, si), t))
-        assertEquals(listOf(Nivel.BIEN), ver(activa, cable, si).niveles())
+        val visto = ver(activa, cable, si)
+        assertEquals(listOf(Nivel.BIEN, Nivel.BIEN), visto.niveles())
+        assertTrue(visto.any { it.titulo == "Conexiones que diste por tuyas: 1" && it.detalle.contains("Contestado el") })
+        assertEquals(emptyList<Evento>(), alertas(listOf(activa, cable, si), t))
         val no = contestar(cable, false, t - 5)
         val r = ver(activa, cable, si, no)
         assertEquals(listOf(Nivel.RIESGO), r.niveles())
         assertTrue(r[0].titulo.contains("no reconoces"))
+        assertEquals(listOf(cable), alertas(listOf(activa, cable, si, no), t))
+        // Quien cambie un no por un sí deja rastro.
+        assertTrue(Nivel.REVISA in ver(activa, cable, no, contestar(cable, true, t - 1)).niveles())
         assertEquals(Evento.deLinea(si.aLinea()), si)
     }
 
@@ -144,7 +150,8 @@ class RegistroTest {
         assertEquals("Estas dos capas están abiertas", tituloResultado(listOf(de(Seccion.PARCHES, Nivel.RIESGO), de(Seccion.AJUSTES, Nivel.RIESGO), de(Seccion.AJUSTES, Nivel.RIESGO))))
         assertEquals("Esta capa está abierta", tituloResultado(listOf(de(Seccion.PARCHES, Nivel.RIESGO))))
         assertEquals("Puede que alguien haya entrado", tituloResultado(listOf(de(Seccion.PARCHES, Nivel.RIESGO), de(Seccion.APPS, Nivel.RIESGO))))
-        assertEquals("Nada abierto en lo que he podido mirar", tituloResultado(listOf(de(Seccion.APPS, Nivel.DESCONOCIDO))))
+        assertEquals("Hay cosas que revisar y otras que no he podido mirar", tituloResultado(listOf(de(Seccion.APPS, Nivel.DESCONOCIDO), de(Seccion.AJUSTES, Nivel.REVISA))))
+        assertEquals("Hay partes que no he podido mirar", tituloResultado(listOf(de(Seccion.APPS, Nivel.DESCONOCIDO))))
         assertEquals(Nivel.RIESGO, listOf(de(Seccion.APPS, Nivel.BIEN), de(Seccion.APPS, Nivel.RIESGO)).peorDe(Seccion.APPS)!!.nivel)
         assertNull(listOf(de(Seccion.APPS, Nivel.BIEN)).peorDe(Seccion.KERNEL))
     }

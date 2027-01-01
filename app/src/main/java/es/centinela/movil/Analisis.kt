@@ -27,7 +27,7 @@ object Analisis {
         private set
 
     /** [ultimoEvento]: lo último del registro que tuvo en cuenta; sirve para saber si hay algo posterior. */
-    data class Hecho(val resultados: List<Resultado>, val hora: Long, val ultimoEvento: Evento?)
+    data class Hecho(val resultados: List<Resultado>, val hora: Long, val ultimoEvento: Evento?, val caducado: Boolean = false)
 
     /** De abajo arriba, como se dibujan. */
     val CAPAS = listOf(Seccion.REGISTRO, Seccion.ARRANQUE, Seccion.KERNEL, Seccion.PARCHES, Seccion.APPS, Seccion.AJUSTES)
@@ -73,6 +73,11 @@ object Analisis {
                 }
             }
         }
+    }
+
+    /** El usuario ha ido a los ajustes: lo mirado antes puede no valer ya. */
+    fun caducar() {
+        ultimo = ultimo?.copy(caducado = true)
     }
 
     /** Se queda con el último análisis completo. */

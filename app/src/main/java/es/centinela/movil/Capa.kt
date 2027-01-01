@@ -17,15 +17,19 @@ import kotlin.math.hypot
 enum class Tono(val cara: Int, val izquierda: Int, val derecha: Int) {
     AZUL(0xff8fb4ff.toInt(), 0xff5c86e8.toInt(), 0xff3d63c4.toInt()),
     ROJO(0xffff9c90.toInt(), 0xffe4574a.toInt(), 0xffb93a30.toInt()),
+    AMBAR(0xffffdf9e.toInt(), 0xffd9a441.toInt(), 0xffa87820.toInt()),
     VERDE(0xff8ff0e2.toInt(), 0xff3fb9a8.toInt(), 0xff2a8c80.toInt()),
     GRIS(0xff3c538f.toInt(), 0xff2c4079.toInt(), 0xff213264.toInt()),
     BLANCO(0xffffffff.toInt(), 0xffc9d8f7.toInt(), 0xff9db3e0.toInt()),
 }
 
+/** El mismo color significa lo mismo en todas las pantallas. Azul: todavía sin mirar. */
 fun tono(n: Nivel?): Tono = when (n) {
+    Nivel.BIEN -> Tono.VERDE
+    Nivel.REVISA -> Tono.AMBAR
     Nivel.RIESGO -> Tono.ROJO
     Nivel.DESCONOCIDO -> Tono.GRIS
-    else -> Tono.AZUL
+    null -> Tono.AZUL
 }
 
 /** Dibuja una losa en perspectiva con el relieve de su sección. */

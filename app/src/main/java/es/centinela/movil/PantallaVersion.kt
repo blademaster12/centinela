@@ -23,6 +23,7 @@ class PantallaVersion : Hoja() {
     override fun onCreate(estado: Bundle?) {
         super.onCreate(estado)
         titulo = cabecera("")
+        title = "Versión"
         mensaje = parrafo("").apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         columna.addView(mensaje, ancho(10))
         vista = VistaPieza(this)
@@ -38,11 +39,12 @@ class PantallaVersion : Hoja() {
         val mia = packageManager.getPackageInfo(packageName, 0).versionName
         val p = Actualizador.progreso
         titulo.text = when {
-            p != null -> "Bajando la pieza nueva"
+            p != null -> "Bajando la versión nueva"
             Actualizador.enCurso -> "Buscando versión nueva"
             else -> "Tienes la $mia"
         }
-        mensaje.text = Actualizador.mensaje.ifEmpty { "Pulsa para ver si hay otra. El registro y tus ajustes se conservan." }
+        val texto = Actualizador.mensaje.ifEmpty { "Pulsa para ver si hay otra. El registro y tus ajustes se conservan." }
+        if (mensaje.text.toString() != texto) mensaje.text = texto // que TalkBack no lo repita con cada porcentaje
         vista.viva = Actualizador.enCurso
         vista.poner(p)
         porcentaje.text = p?.let { "$it %" }.orEmpty()

@@ -5,7 +5,8 @@ def sh(*a,t=90):
     try: return subprocess.run(['adb',*a],capture_output=True,timeout=t).stdout
     except subprocess.TimeoutExpired: return b''
 def s(c,t=90): return sh('shell',c,t=t).decode(errors='replace')
-k=0
+k=0;ult=(0,0)
+def ir(p): s(f'am start -n {P}/.{p}');time.sleep(5)
 def foto(n):
     global k;k+=1
     open(f'{D}/{k:02d}-{n}.png','wb').write(sh('exec-out','screencap','-p'))
@@ -22,7 +23,7 @@ def toca(t,exacto=True,baja=6):
             if (m[1]==t) if exacto else (t in m[1]):
                 a,b,c,d=map(int,m.groups()[1:])
                 if d-b<8: continue
-                s(f'input tap {(a+c)//2} {(b+d)//2}');time.sleep(2);return True
+                global ult;ult=((a+c)//2,(b+d)//2);s('input tap %d %d'%ult);time.sleep(2);return True
         s('input swipe 500 1500 500 700 400');time.sleep(1)
     print('NO ENCUENTRO',t);return False
 def atras(): s('input keyevent 4');time.sleep(2)
@@ -44,12 +45,12 @@ for i,(t,d) in enumerate((('USB_DATOS','Con depuración USB activa'),('TECLADO',
 sh('push','l','/data/local/tmp/l');F=f'/data/user_de/0/{P}/files/registro.jsonl'
 s(f'cat /data/local/tmp/l >> {F}');time.sleep(4);foto('vig-avisos');baja();foto('vig-avisos-abajo')
 abre();s('input swipe 500 700 500 1700 300')
-toca('Era yo');foto('era-yo');toca('No fui yo');foto('no-fui-yo');toca('Cerrar') or toca('CERRAR')
+toca('Era yo');foto('confirma');toca('Sí, era yo') or toca('SÍ, ERA YO');foto('era-yo');toca('No fui yo');foto('no-fui-yo');toca('Cerrar',baja=1) or toca('CERRAR',baja=1);foto('alerta')
 s('am force-stop '+P);abre()
 x=arbol();toca('Analizar')
 for i in range(9): foto('escaneo')
 time.sleep(15);foto('resultado');baja();foto('resultado2');baja();baja();foto('resultado3')
-atras();time.sleep(2);foto('inicio-hecho')
+atras();time.sleep(2);foto('inicio-hecho');toca('Ver resultado');toca('Poner un bloqueo');foto('ajuste');atras();time.sleep(2);atras();time.sleep(2);foto('tras-ajuste');abre()
 for c in ('Ajustes','Parches','Apps','Kernel','Arranque','USB'):
     toca(c);foto('capa-'+c);atras()
 
@@ -67,13 +68,13 @@ class H(http.server.BaseHTTPRequestHandler):
 threading.Thread(target=http.server.ThreadingHTTPServer(('0.0.0.0',8000),H).serve_forever,daemon=True).start()
 s('appops set '+P+' REQUEST_INSTALL_PACKAGES allow')
 toca('Versión');toca('Buscar actualización');foto('v-buscando');time.sleep(8);foto('v-bajando');time.sleep(6);foto('v-bajando2')
-x=arbol();toca('Cancelar descarga');time.sleep(2);foto('v-cancelada')
-toca('Buscar actualización');time.sleep(75);foto('v-instalar');toca('Update') or toca('INSTALL') or toca('Install');time.sleep(12);print(s('dumpsys package '+P+' | grep versionName'));abre();toca('Versión');foto('v-nueva');toca('Volver')
+s('input tap %d %d'%ult);time.sleep(2);foto('v-cancelada')
+toca('Buscar actualización');time.sleep(75);foto('v-instalar');toca('Update',baja=1) or toca('INSTALL',baja=1) or toca('Install',baja=1);time.sleep(12);print(s('dumpsys package '+P+' | grep versionName'));abre();toca('Versión');foto('v-nueva');toca('Volver')
 # letra al 200 %
 s('settings put system font_scale 2.0');time.sleep(4);abre();foto('grande-inicio');baja();foto('grande-inicio2');baja();foto('grande-inicio3')
 s('input swipe 500 500 500 1900 200');s('input swipe 500 500 500 1900 200')
 toca('Ajustes');foto('grande-capa');atras()
-toca('Vigilancia');foto('grande-vig');atras();toca('Permisos');time.sleep(5);foto('grande-permisos');atras()
+toca('Vigilancia');foto('grande-vig');atras();ir('PantallaPermisos');foto('grande-permisos');atras()
 s('settings put system font_scale 1.0');time.sleep(3)
 # pantalla pequeña
 s('wm size 720x1280');s('wm density 320');time.sleep(4);abre();foto('peque-inicio');toca('Permisos');time.sleep(4);foto('peque-permisos');atras()

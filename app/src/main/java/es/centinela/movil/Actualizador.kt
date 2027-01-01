@@ -143,6 +143,7 @@ object Actualizador {
                 bajar("$PUBLICADAS/download/v${nueva.nombre}/Centinela.apk", ambos, MAXIMO_APK, ::avanzar)
             }
             if (cancelada) throw Parar("Has cancelado la descarga.")
+            decir("Comprobando la huella y la firma…", true)
             if (resumen.digest().joinToString("") { "%02x".format(it) } != nueva.sha256) {
                 throw Parar("El archivo descargado no es el publicado. No lo he instalado.")
             }

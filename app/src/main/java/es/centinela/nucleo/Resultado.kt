@@ -60,8 +60,8 @@ fun tituloResultado(res: List<Resultado>): String {
         riesgos.any { it.clase == Clase.SENAL } -> "Puede que alguien haya entrado"
         capas == 1 -> "Esta capa está abierta"
         capas > 1 -> "Estas ${NUMEROS[capas]} capas están abiertas"
-        res.any { it.nivel == Nivel.REVISA } -> "Nada abierto, pero hay cosas que revisar"
-        res.any { it.nivel == Nivel.DESCONOCIDO } -> "Nada abierto en lo que he podido mirar"
+        res.any { it.nivel == Nivel.REVISA } -> if (res.any { it.nivel == Nivel.DESCONOCIDO }) "Hay cosas que revisar y otras que no he podido mirar" else "Hay cosas que revisar"
+        res.any { it.nivel == Nivel.DESCONOCIDO } -> "Hay partes que no he podido mirar"
         else -> "No veo nada abierto"
     }
 }
