@@ -1,0 +1,153 @@
+/home/runner/work/centinela/centinela/app/src/main/java/es/centinela/movil/Automatica.kt:54: Warning: Consider using apply() instead; commit writes its data to persistent storage immediately, whereas apply will handle it in the background [ApplySharedPref]
+        set(v) { datos.edit().putInt("sesion", v).commit() } // la respuesta puede llegar a un proceso nuevo
+                                                  ~~~~~~~~
+/home/runner/work/centinela/centinela/app/src/main/java/es/centinela/movil/Automatica.kt:73: Warning: Consider using apply() instead; commit writes its data to persistent storage immediately, whereas apply will handle it in the background [ApplySharedPref]
+        set(v) { datos.edit().putBoolean("instalando", v).commit() } // la instalación mata la app al momento
+                                                          ~~~~~~~~
+/home/runner/work/centinela/centinela/app/src/main/java/es/centinela/movil/Diario.kt:71: Warning: Consider using apply() instead; commit writes its data to persistent storage immediately, whereas apply will handle it in the background [ApplySharedPref]
+        set(v) { ajustes.edit().putBoolean("activada", v).commit() }
+                                                          ~~~~~~~~
+/home/runner/work/centinela/centinela/app/src/main/java/es/centinela/movil/Diario.kt:76: Warning: Consider using apply() instead; commit writes its data to persistent storage immediately, whereas apply will handle it in the background [ApplySharedPref]
+        set(v) { ajustes.edit().putBoolean("nueva", v).commit() }
+                                                       ~~~~~~~~
+/home/runner/work/centinela/centinela/app/src/main/java/es/centinela/movil/Diario.kt:80: Warning: Consider using apply() instead; commit writes its data to persistent storage immediately, whereas apply will handle it in the background [ApplySharedPref]
+        set(v) { ajustes.edit().putInt("arranques", v ?: -1).commit() }
+                                                             ~~~~~~~~
+/home/runner/work/centinela/centinela/app/src/main/java/es/centinela/movil/Diario.kt:84: Warning: Consider using apply() instead; commit writes its data to persistent storage immediately, whereas apply will handle it in the background [ApplySharedPref]
+        set(v) { ajustes.edit().putBoolean("limpio", v).commit() }
+                                                        ~~~~~~~~
+
+   Explanation for issues of type "ApplySharedPref":
+   Consider using apply() instead of commit on shared preferences. Whereas
+   commit blocks and writes its data to persistent storage immediately, apply
+   will handle it in the background.
+
+/home/runner/work/centinela/centinela/app/build.gradle.kts:13: Warning: Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the android.os.Build.VERSION_CODES javadoc for details. [OldTargetApi]
+        targetSdk = 36
+        ~~~~~~~~~~~~~~
+
+   Explanation for issues of type "OldTargetApi":
+   When your application or sdk runs on a version of Android that is more
+   recent than your targetSdkVersion specifies that it has been tested with,
+   various compatibility modes kick in. This ensures that your application
+   continues to work, but it may look out of place. For example, if the
+   targetSdkVersion is less than 14, your app may get an option button in the
+   UI.
+
+   To fix this issue, set the targetSdkVersion to the highest available value.
+   Then test your app to make sure everything works correctly. You may want to
+   consult the compatibility notes to see what changes apply to each version
+   you are adding support for:
+   https://developer.android.com/reference/android/os/Build.VERSION_CODES.html
+   as well as follow this guide:
+   https://developer.android.com/distribute/best-practices/develop/target-sdk.
+   html
+
+   https://developer.android.com/distribute/best-practices/develop/target-sdk.html
+
+/home/runner/work/centinela/centinela/app/src/main/java/es/centinela/movil/Vigilancia.kt:138: Warning: receptor is missing RECEIVER_EXPORTED or RECEIVER_NOT_EXPORTED flag for unprotected broadcasts registered for an IntentFilter that cannot be inspected by lint [UnspecifiedRegisterReceiverFlag]
+                registerReceiver(receptor, f, null, mano)
+                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "UnspecifiedRegisterReceiverFlag":
+   In Android U, all receivers registering for non-system broadcasts are
+   required to include a flag indicating the receiver's exported state. Apps
+   registering for non-system broadcasts should use the
+   ContextCompat#registerReceiver APIs with flags set to either
+   RECEIVER_EXPORTED or RECEIVER_NOT_EXPORTED.
+
+   If you are not expecting broadcasts from other apps on the device, register
+   your receiver with RECEIVER_NOT_EXPORTED to protect your receiver on all
+   platform releases.
+
+   https://developer.android.com/reference/androidx/core/content/ContextCompat#registerReceiver(android.content.Context,android.content.BroadcastReceiver,android.content.IntentFilter,int)
+
+/home/runner/work/centinela/centinela/app/build.gradle.kts:36: Warning: A newer version of org.json:json than 20240303 is available: 20261213 [NewerVersionAvailable]
+    testImplementation("org.json:json:20240303")
+                       ~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "NewerVersionAvailable":
+   This detector checks with a central repository to see if there are newer
+   versions available for the dependencies used by this project. This is
+   similar to the GradleDependency check, which checks for newer versions
+   available in the Android SDK tools and libraries, but this works with any
+   MavenCentral dependency, and connects to the library every time, which
+   makes it more flexible but also much slower.
+
+/home/runner/work/centinela/centinela/app/src/main/AndroidManifest.xml:21: Warning: The attribute android:dataExtractionRules only applies for Android 12 and higher; since minSdkVersion is API 28 you should also set android:fullBackupContent [DataExtractionRules]
+        android:dataExtractionRules="@xml/sin_copia"
+                                     ~~~~~~~~~~~~~~
+
+   Explanation for issues of type "DataExtractionRules":
+   Before Android 12, the attributes android:allowBackup and
+   android:fullBackupContent were used to configure all forms of backup,
+   including cloud backups, device-to-device transfers and adb backup.
+
+   In Android 12 and higher, these attributes have been deprecated and will
+   only apply to cloud backups. You should instead use the attribute
+   android:dataExtractionRules, specifying an @xml resource that configures
+   which files to back up, for cloud backups and for device-to-device
+   transfers, separately. If your minSdkVersion supports older versions,
+   you'll still want to specify an android:fullBackupContent resource if the
+   default behavior is not right for your app.
+
+   https://developer.android.com/about/versions/12/backup-restore#xml-changes
+   https://goo.gle/DataExtractionRules
+
+/home/runner/work/centinela/centinela/app/src/main/java/es/centinela/movil/Hoja.kt:146: Warning: Unnecessary; SDK_INT is always >= 28 [ObsoleteSdkInt]
+        if (Build.VERSION.SDK_INT >= 28) v.isAccessibilityHeading = true
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/centinela/centinela/app/src/main/res/mipmap-anydpi-v26: Warning: This folder configuration (v26) is unnecessary; minSdkVersion is 28. Merge all the resources in this folder into mipmap-anydpi. [ObsoleteSdkInt]
+
+   Explanation for issues of type "ObsoleteSdkInt":
+   This check flags version checks that are not necessary, because the
+   minSdkVersion (or surrounding known API level) is already at least as high
+   as the version checked for.
+
+   Similarly, it also looks for resources in -vNN folders, such as values-v14
+   where the version qualifier is less than or equal to the minSdkVersion,
+   where the contents should be merged into the best folder.
+
+/home/runner/work/centinela/centinela/app/src/main/java/es/centinela/movil/Capa.kt:128: Warning: Custom view VistaCapa is missing constructor used by tools: (Context) or (Context,AttributeSet) or (Context,AttributeSet,int) [ViewConstructor]
+class VistaCapa(ctx: Context, private val seccion: Seccion, private var tono: Tono) : View(ctx) {
+      ~~~~~~~~~
+/home/runner/work/centinela/centinela/app/src/main/java/es/centinela/movil/Capa.kt:147: Warning: Custom view Pila is missing constructor used by tools: (Context) or (Context,AttributeSet) or (Context,AttributeSet,int) [ViewConstructor]
+class Pila(ctx: Context, private val media: Float) : LinearLayout(ctx) {
+      ~~~~
+
+   Explanation for issues of type "ViewConstructor":
+   Some layout tools (such as the Android layout editor) need to find a
+   constructor with one of the following signatures:
+   * View(Context context)
+   * View(Context context, AttributeSet attrs)
+   * View(Context context, AttributeSet attrs, int defStyle)
+
+   If your custom view needs to perform initialization which does not apply
+   when used in a layout editor, you can surround the given code with a check
+   to see if View#isInEditMode() is false, since that method will return false
+   at runtime but true within a user interface editor.
+
+/home/runner/work/centinela/centinela/app/src/main/java/es/centinela/movil/PantallasAnalisis.kt:109: Warning: Do not concatenate text displayed with setText. Use resource string with placeholders. [SetTextI18n]
+        que.text = "${mostrada + 1} de ${Analisis.CAPAS.size}. ${QUE_MIRA.getValue(capa)}"
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/centinela/centinela/app/src/main/java/es/centinela/movil/PantallasAnalisis.kt:109: Warning: Do not concatenate text displayed with setText. Use resource string with placeholders. [SetTextI18n]
+        que.text = "${mostrada + 1} de ${Analisis.CAPAS.size}. ${QUE_MIRA.getValue(capa)}"
+                      ~~~~~~~~~~~~
+/home/runner/work/centinela/centinela/app/src/main/java/es/centinela/movil/PantallasAnalisis.kt:109: Warning: String literal in setText can not be translated. Use Android resources instead. [SetTextI18n]
+        que.text = "${mostrada + 1} de ${Analisis.CAPAS.size}. ${QUE_MIRA.getValue(capa)}"
+                                   ~~~~
+
+   Explanation for issues of type "SetTextI18n":
+   When calling TextView#setText
+   * Never call Number#toString() to format numbers; it will not handle
+   fraction separators and locale-specific digits properly. Consider using
+   String#format with proper format specifications (%d or %f) instead.
+   * Do not pass a string literal (e.g. "Hello") to display text. Hardcoded
+   text can not be properly translated to other languages. Consider using
+   Android resource strings instead.
+   * Do not build messages by concatenating text chunks. Such messages can not
+   be properly translated.
+
+   https://developer.android.com/guide/topics/resources/localization.html
+
+0 errors, 17 warnings
