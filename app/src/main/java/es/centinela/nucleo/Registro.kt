@@ -21,11 +21,14 @@ enum class Tipo(val texto: String) {
     YA_CONECTADO("Ya estaba conectado al empezar a vigilar, no sé desde cuándo"),
     USB_APARATO("Aparato USB conectado al móvil"),
     TECLADO("Teclado, ratón u otro aparato con botones conectado (USB o Bluetooth)"),
+    RECONOCIDA("Dijiste que eras tú"),
+    NO_RECONOCIDA("Dijiste que no fuiste tú"),
     APP_SOSPECHOSA("Instalada una app de las listas"),
+    APP_CONTROL("Instalada una app de control familiar o de empresa"),
     APP_BLOQUEADO("App nueva instalada con el móvil bloqueado"),
 }
 
-/** [desde]: última señal de vida antes de un corte de vigilancia, si lo hubo. */
+/** [desde]: última señal de vida antes de un corte de vigilancia, si lo hubo; en una respuesta, la hora del evento contestado. */
 data class Evento(val hora: Long, val tipo: Tipo, val bloqueado: Boolean, val detalle: String = "", val desde: Long? = null) {
     fun aLinea(): String = JSONObject().put("h", hora).put("t", tipo.name).put("b", bloqueado).put("d", detalle)
         .apply { if (desde != null) put("s", desde) }.toString()
@@ -118,11 +121,52 @@ fun hora(t: Long): String = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault(
 
 private val FISICOS = setOf(Tipo.USB_DATOS, Tipo.USB_APARATO, Tipo.TECLADO, Tipo.YA_CONECTADO)
 
+fun esConexion(e: Evento): Boolean = e.tipo in FISICOS
+
+/** Apps recién instaladas que piden una mirada. */
+val APPS_VIGILAR = setOf(Tipo.APP_SOSPECHOSA, Tipo.APP_CONTROL)
+
+private val RESPUESTAS = setOf(Tipo.RECONOCIDA, Tipo.NO_RECONOCIDA)
+
+fun nombre(e: Evento): String = e.tipo.texto + if (e.detalle.isEmpty()) "" else ". ${e.detalle}"
+
+fun contestar(e: Evento, eraYo: Boolean, ahora: Long): Evento =
+    Evento(ahora, if (eraYo) Tipo.RECONOCIDA else Tipo.NO_RECONOCIDA, false, nombre(e), e.hora)
+
+/** Última respuesta a cada conexión: true si eras tú, false si no, ausente si falta contestar. */
+fun respuestas(eventos: List<Evento>): Map<Pair<Long, String>, Boolean> =
+    eventos.filter { it.tipo in RESPUESTAS && it.desde != null }.associate { (it.desde!! to it.detalle) to (it.tipo == Tipo.RECONOCIDA) }
+
+private fun horaCreible(e: Evento, ahora: Long) = e.hora in ANTES_IMPOSIBLE..ahora + DIA
+
+/** Lo de hora imposible también cuenta: el reloj puede estar mal justo tras arrancar. */
+private fun reciente(e: Evento, ahora: Long) = !horaCreible(e, ahora) || ahora - e.hora < MES
+
+/** Conexiones que el usuario dijo que no eran suyas y después cambió a que sí. */
+fun cambiadas(eventos: List<Evento>): Set<Pair<Long, String>> {
+    val dadas = respuestas(eventos)
+    val negadas = eventos.filter { it.tipo == Tipo.NO_RECONOCIDA && it.desde != null }.map { it.desde!! to it.detalle }
+    return negadas.filter { dadas[it] == true }.toSet()
+}
+
+/** Lo que pide atención aunque ya se haya contestado: apps de las listas y conexiones negadas, lo más nuevo primero. */
+fun alertas(eventos: List<Evento>, ahora: Long): List<Evento> {
+    val dadas = respuestas(eventos)
+    return eventos.filter { reciente(it, ahora) && (it.tipo in APPS_VIGILAR || it.tipo in FISICOS && dadas[it.hora to nombre(it)] == false) }.asReversed()
+}
+
+/** Conexiones con el móvil bloqueado que nadie ha contestado, de la más nueva a la más vieja. */
+fun pendientes(eventos: List<Evento>, ahora: Long): List<Evento> {
+    val dadas = respuestas(eventos)
+    return eventos.filter { it.bloqueado && it.tipo in FISICOS && reciente(it, ahora) && (it.hora to nombre(it)) !in dadas }.asReversed()
+}
+
 fun describir(e: Evento): String = buildString {
     append(hora(e.hora)).append("  ").append(e.tipo.texto)
     if (e.bloqueado && e.tipo in FISICOS) append(", con el móvil BLOQUEADO")
     if (e.detalle.isNotEmpty()) append(". ").append(e.detalle)
-    if (e.tipo != Tipo.TARDIA && e.desde != null && e.hora - e.desde > CORTE) append(". Última señal antes del corte: ${hora(e.desde)}")
+    if (e.tipo in RESPUESTAS && e.desde != null) append(", del ").append(hora(e.desde))
+    else if (e.tipo != Tipo.TARDIA && e.desde != null && e.hora - e.desde > CORTE) append(". Última señal antes del corte: ${hora(e.desde)}")
 }
 
 /** Tramos sin vigilar, en el orden en que se apuntaron. El final null es "hasta ahora". */
@@ -130,6 +174,7 @@ fun huecos(eventos: List<Evento>): List<Pair<Long, Long?>> {
     val salida = ArrayList<Pair<Long, Long?>>()
     var apagada: Long? = null
     for (e in eventos) {
+        if (e.tipo in RESPUESTAS) continue
         if (e.tipo == Tipo.DESACTIVADA) {
             if (apagada == null) apagada = e.hora
         } else if (apagada != null && e.tipo == Tipo.ACTIVADA) {
@@ -144,27 +189,41 @@ fun huecos(eventos: List<Evento>): List<Pair<Long, Long?>> {
 }
 
 fun evaluarRegistro(eventos: List<Evento>, activada: Boolean, enMarcha: Boolean, ilegibles: Int, ahora: Long): List<Resultado> {
-    fun r(n: Nivel, t: String, d: String, c: String = "") = Resultado(Seccion.REGISTRO, n, t, d, c)
+    fun r(n: Nivel, t: String, d: String, c: String = "") = Resultado(Seccion.REGISTRO, n, t, d, c, accion = Accion.VIGILANCIA.takeIf { n != Nivel.BIEN })
     fun lista(es: List<Evento>) = es.takeLast(5).joinToString("\n") { describir(it) }
     val salida = ArrayList<Resultado>()
     if (!activada) {
-        salida += r(Nivel.DESCONOCIDO, "Vigilancia apagada", "No sé si alguien conecta o reinicia el móvil.", "Actívala abajo.")
+        salida += r(Nivel.DESCONOCIDO, "Vigilancia apagada", "No sé si alguien conecta o reinicia el móvil.", "Actívala en la pantalla Vigilancia.")
     } else if (!enMarcha) {
         salida += r(Nivel.REVISA, "La vigilancia estaba parada", "He pedido a Android que la relance. Lo que pasara mientras no está apuntado.", "Quita a Centinela el ahorro de batería en Ajustes > Aplicaciones y repite el análisis.")
     }
     if (ilegibles > 0) salida += r(Nivel.REVISA, "Registro dañado", "Líneas que no se pueden leer: $ilegibles. Puede ser un corte de batería o que alguien lo tocara.")
 
-    // Una hora imposible no se descarta: el reloj puede estar mal justo tras arrancar.
-    val (creibles, raros) = eventos.partition { it.hora in ANTES_IMPOSIBLE..ahora + DIA }
-    val ultimos = eventos.filter { it in raros || ahora - it.hora < MES }
+    val (creibles, raros) = eventos.partition { horaCreible(it, ahora) }
+    val ultimos = eventos.filter { reciente(it, ahora) }
     if (raros.isNotEmpty()) salida += r(Nivel.REVISA, "Eventos con hora imposible: ${raros.size}", lista(raros), "El reloj estaba mal al apuntarlos o alguien lo cambió.")
 
     val malas = ultimos.filter { it.tipo == Tipo.APP_SOSPECHOSA }
-    if (malas.isNotEmpty()) salida += r(Nivel.RIESGO, "Se instaló una app de las listas: ${malas.size}", lista(malas), "Mira el apartado Aplicaciones. Aunque ya no esté, apunta la fecha.")
-    val fisicos = ultimos.filter { it.bloqueado && it.tipo in FISICOS }
+    if (malas.isNotEmpty()) salida += r(Nivel.RIESGO, "Se instaló una app de las listas: ${malas.size}", lista(malas), "Mira la capa Apps. Aunque ya no esté, apunta la fecha.")
+    val control = ultimos.filter { it.tipo == Tipo.APP_CONTROL }
+    if (control.isNotEmpty()) salida += r(Nivel.REVISA, "Se instaló una app de control: ${control.size}", lista(control), "También se usan con permiso. Si no la pusiste tú, mira la capa Apps.")
+    val dadas = respuestas(eventos)
+    val ajenas = ultimos.filter { it.tipo in FISICOS && dadas[it.hora to nombre(it)] == false }
+    if (ajenas.isNotEmpty()) salida += r(
+        Nivel.RIESGO, "Conexiones que no reconoces: ${ajenas.size}", lista(ajenas),
+        "Puede que alguien tuviera tu móvil en la mano, o que un aparato Bluetooth se conectara solo. Si no lo aclaras, cambia el bloqueo de pantalla por una contraseña larga, apaga la depuración USB y mira si hay apps que no conozcas. Si puede acabar en denuncia, no restablezcas el móvil: borrarías las pruebas.",
+    )
+    val fisicos = ultimos.filter { it.bloqueado && it.tipo in FISICOS && (it.hora to nombre(it)) !in dadas }
     if (fisicos.isNotEmpty()) salida += r(
         Nivel.REVISA, "Conexiones con el móvil bloqueado: ${fisicos.size}", lista(fisicos),
-        "Puede ser tu ordenador, tu coche o tus accesorios. Si a esa hora no tenías tú el móvil, alguien le conectó algo. No puedo saber qué equipo era.",
+        "Contesta en Vigilancia si eras tú. Puede ser tu ordenador, tu coche o tus accesorios. Si a esa hora no tenías tú el móvil, alguien le conectó algo. No puedo saber qué equipo era.",
+    )
+    val tuyas = ultimos.filter { it.tipo in FISICOS && dadas[it.hora to nombre(it)] == true }
+    val rectificadas = cambiadas(eventos)
+    val (dudosas, claras) = tuyas.partition { (it.hora to nombre(it)) in rectificadas }
+    if (dudosas.isNotEmpty()) salida += r(
+        Nivel.REVISA, "Respuestas cambiadas: ${dudosas.size}", lista(dudosas),
+        "Primero se dijo que no eras tú y después que sí. Si no lo cambiaste tú, alguien usó Centinela en tu móvil.",
     )
     val instaladas = ultimos.filter { it.tipo == Tipo.APP_BLOQUEADO }
     if (instaladas.isNotEmpty()) salida += r(
@@ -193,9 +252,17 @@ fun evaluarRegistro(eventos: List<Evento>, activada: Boolean, enMarcha: Boolean,
         salida += when {
             inicio == null -> r(Nivel.DESCONOCIDO, "Registro vacío", "No sé desde cuándo vigilo. Apaga y enciende la vigilancia.")
             ahora - inicio < DIA -> r(Nivel.DESCONOCIDO, "Vigilancia recién activada", "Solo apunto desde el ${hora(inicio)}. De antes no sé nada.")
-            else -> r(Nivel.BIEN, "Nada raro apuntado", "Desde el ${hora(maxOf(inicio, ahora - MES))}${if (cortes > 0) ", con cortes de menos de 2 horas: $cortes" else ""}. No veo los concentradores USB ni los cargadores que no usan datos.")
+            else -> r(Nivel.BIEN, if (claras.isEmpty()) "Nada raro apuntado" else "Nada más apuntado", "Desde el ${hora(maxOf(inicio, ahora - MES))}${if (cortes > 0) ", con cortes de menos de 2 horas: $cortes" else ""}. No veo los concentradores USB ni los cargadores que no usan datos.")
         }
     }
+    if (claras.isNotEmpty()) salida += r(
+        Nivel.BIEN, "Conexiones que diste por tuyas: ${claras.size}",
+        claras.takeLast(5).joinToString("\n") { e ->
+            val dicho = eventos.last { it.tipo == Tipo.RECONOCIDA && it.desde == e.hora && it.detalle == nombre(e) }
+            "${describir(e)}. Contestado el ${hora(dicho.hora)}"
+        },
+        "Si no lo contestaste tú, alguien usó Centinela en tu móvil. Puedes cambiarlo en Vigilancia.",
+    )
     return salida
 }
 

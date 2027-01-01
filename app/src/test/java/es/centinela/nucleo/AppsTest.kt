@@ -66,4 +66,22 @@ class AppsTest {
         assertTrue(ver(dia = ind.fecha.plusDays(91)).any { it.titulo.contains("antiguas") })
         assertEquals(Nivel.DESCONOCIDO, evaluarApps(emptyList(), ind, hoy, "x")[0].nivel)
     }
+
+    @Test fun permisos_por_acceso() {
+        val mic = setOf("android.permission.RECORD_AUDIO")
+        val ubi = setOf("android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_BACKGROUND_LOCATION")
+        val apps = listOf(
+            AppInstalada("s", "Teléfono", deSistema = true, permisos = mic),
+            AppInstalada("t", "Mensajería", instalador = "com.android.vending", permisos = mic + ubi),
+            AppInstalada("f", "Linterna", permisos = mic),
+            AppInstalada("yo", "Centinela", permisos = mic),
+            AppInstalada("a", "Lector", instalador = "com.android.vending", accesibilidad = true),
+        )
+        assertEquals(listOf("f", "t", "s"), conAcceso(apps, Acceso.MICROFONO, "yo").map { it.paquete })
+        assertEquals("Fuera de tienda", conAcceso(apps, Acceso.MICROFONO, "yo")[0].nota)
+        assertEquals("De tienda, ubicación aproximada, también en segundo plano", conAcceso(apps, Acceso.UBICACION, "yo").single().nota)
+        assertEquals("a", conAcceso(apps, Acceso.PANTALLA, "yo").single().paquete)
+        assertEquals("Ninguna app tuya lee tus SMS", tituloAcceso(Acceso.MENSAJES, 0))
+        assertEquals("2 apps tuyas pueden oírte", tituloAcceso(Acceso.MICROFONO, 2))
+    }
 }

@@ -10,7 +10,7 @@ private val FILTROS = mapOf(
 
 /** [nombres]: autoridades añadidas por el usuario. El nombre se puede copiar, así que lo conocido es "revisa", nunca "bien". */
 fun evaluarCertificados(nombres: List<String>, instaladas: (String) -> Boolean): List<Resultado> {
-    fun r(n: Nivel, t: String, d: String, c: String = "", clase: Clase = Clase.PUERTA) = Resultado(Seccion.AJUSTES, n, t, d, c, clase)
+    fun r(n: Nivel, t: String, d: String, c: String = "", clase: Clase = Clase.PUERTA) = Resultado(Seccion.AJUSTES, n, t, d, c, clase, Accion.SEGURIDAD.takeIf { n != Nivel.BIEN })
     if (nombres.isEmpty()) {
         return listOf(r(Nivel.BIEN, "Sin certificados añadidos", "No hay autoridades añadidas por el usuario para leer tu tráfico. Las metidas en el propio sistema no las distingo."))
     }

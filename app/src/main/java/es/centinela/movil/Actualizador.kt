@@ -34,7 +34,13 @@ object Actualizador {
         private set
     var mensaje = ""
         private set
+    /** Porcentaje descargado, o null si no se está descargando. */
+    var progreso: Int? = null
+        private set
     var alCambiar: (() -> Unit)? = null
+
+    @Volatile
+    private var cancelada = false
 
     /** Cosas que solo puede abrir una pantalla visible: Android bloquea abrirlas desde segundo plano. */
     private var ventana: Intent? = null
@@ -62,6 +68,7 @@ object Actualizador {
         principal.post {
             mensaje = texto
             enCurso = sigue
+            progreso = null
             horaMensaje = SystemClock.elapsedRealtime()
             alCambiar?.invoke()
         }
@@ -78,7 +85,8 @@ object Actualizador {
         if (enCurso) return
         enCurso = true
         ventana = null
-        mensaje = "Buscando…"
+        cancelada = false
+        mensaje = "Buscando en GitHub…"
         alCambiar?.invoke()
         thread(name = "actualizar") {
             try {
@@ -92,6 +100,18 @@ object Actualizador {
             } catch (e: Exception) {
                 decir("Algo ha fallado (${e.javaClass.simpleName}). No he instalado nada.", false)
             }
+        }
+    }
+
+    fun cancelar() {
+        cancelada = true
+    }
+
+    private fun avanzar(p: Int) {
+        principal.post {
+            if (!enCurso) return@post
+            progreso = p
+            alCambiar?.invoke()
         }
     }
 
@@ -120,8 +140,10 @@ object Actualizador {
                         resumen.update(b, desde, n)
                     }
                 }
-                bajar("$PUBLICADAS/download/v${nueva.nombre}/Centinela.apk", ambos, MAXIMO_APK)
+                bajar("$PUBLICADAS/download/v${nueva.nombre}/Centinela.apk", ambos, MAXIMO_APK, ::avanzar)
             }
+            if (cancelada) throw Parar("Has cancelado la descarga.")
+            decir("Comprobando la huella y la firma…", true)
             if (resumen.digest().joinToString("") { "%02x".format(it) } != nueva.sha256) {
                 throw Parar("El archivo descargado no es el publicado. No lo he instalado.")
             }
@@ -191,7 +213,7 @@ object Actualizador {
         }
     }
 
-    private fun bajar(direccion: String, destino: OutputStream, maximo: Int) {
+    private fun bajar(direccion: String, destino: OutputStream, maximo: Int, alAvanzar: ((Int) -> Unit)? = null) {
         val c = URL(direccion).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 10_000
@@ -202,13 +224,21 @@ object Actualizador {
             if (codigo != 200) throw IOException("HTTP $codigo")
             val trozo = ByteArray(16 * 1024)
             var total = 0
+            var dicho = -1
+            val largo = c.contentLengthLong
             c.inputStream.use { entrada ->
                 while (true) {
                     val n = entrada.read(trozo)
                     if (n < 0) break
                     total += n
                     if (total > maximo) throw IOException("Demasiado grande")
+                    if (cancelada) throw Parar("Has cancelado la descarga.")
                     destino.write(trozo, 0, n)
+                    if (alAvanzar != null && largo > 0) {
+                        val p = (total * 100L / largo).toInt().coerceIn(0, 100)
+                        if (p != dicho) alAvanzar(p)
+                        dicho = p
+                    }
                 }
             }
         } finally {

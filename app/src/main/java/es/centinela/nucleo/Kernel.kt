@@ -31,7 +31,7 @@ data class VersionKernel(val mayor: Int, val menor: Int, val parche: Int) {
  * ir por detrás es "posible riesgo", nunca una vulnerabilidad demostrada.
  */
 fun evaluarKernel(texto: String?, informe: Informe?, hoy: LocalDate): Resultado {
-    fun r(n: Nivel, t: String, d: String, c: String = "") = Resultado(Seccion.KERNEL, n, t, d, c)
+    fun r(n: Nivel, t: String, d: String, c: String = "") = Resultado(Seccion.KERNEL, n, t, d, c, accion = Accion.ACTUALIZAR_SISTEMA.takeIf { n == Nivel.REVISA })
     val limite = "El número no lo dice todo: el fabricante puede haber arreglado fallos sin cambiarlo."
     val v = VersionKernel.leer(texto)
         ?: return r(Nivel.DESCONOCIDO, "Versión de kernel ilegible", "El sistema devuelve: ${texto?.take(80) ?: "nada"}.")

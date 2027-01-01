@@ -15,7 +15,7 @@ fun leerFecha(texto: String?): LocalDate? =
 
 /** [parche] es la fecha que declara el fabricante; nadie garantiza que aplicara todos los arreglos. */
 fun evaluarParche(parche: String?, informe: Informe?, hoy: LocalDate): Resultado {
-    fun r(n: Nivel, t: String, d: String, c: String = "") = Resultado(Seccion.PARCHES, n, t, d, c)
+    fun r(n: Nivel, t: String, d: String, c: String = "") = Resultado(Seccion.PARCHES, n, t, d, c, accion = Accion.ACTUALIZAR_SISTEMA.takeIf { n == Nivel.RIESGO || n == Nivel.REVISA })
     val fecha = leerFecha(parche)
         ?: return r(Nivel.DESCONOCIDO, "Sin fecha de parche", "El sistema no dice qué parche lleva.")
     val edad = ChronoUnit.DAYS.between(fecha, hoy)
@@ -40,7 +40,7 @@ fun evaluarParche(parche: String?, informe: Informe?, hoy: LocalDate): Resultado
             Nivel.RIESGO, "Tu versión de Android ya no recibe arreglos",
             "Parche instalado: $fecha. Lo último que se publicó para tu versión es del $publicado. Los fallos descubiertos después se quedan abiertos.",
             "Mira si hay una versión de Android más nueva para tu móvil. Si no la hay, no lo uses para cosas delicadas.",
-        )
+        ).copy(accion = null)
     }
     val pendientes = informe.fallos.filterKeys { it > fecha }
     val grupos = pendientes.values.flatten()
@@ -92,7 +92,7 @@ fun evaluarParche(parche: String?, informe: Informe?, hoy: LocalDate): Resultado
 
 /** Módulos que se actualizan por Google Play. [version] es la del paquete "modulemetadata". */
 fun evaluarModulos(version: String?, informe: Informe?, hoy: LocalDate): Resultado {
-    fun r(n: Nivel, t: String, d: String, c: String = "") = Resultado(Seccion.PARCHES, n, t, d, c)
+    fun r(n: Nivel, t: String, d: String, c: String = "") = Resultado(Seccion.PARCHES, n, t, d, c, accion = Accion.SEGURIDAD.takeIf { n == Nivel.RIESGO || n == Nivel.REVISA })
     val fecha = leerFecha(version)
         ?: return r(Nivel.DESCONOCIDO, "Módulos de Google Play: sin fecha", "Este móvil no dice la fecha de sus módulos de sistema. Es normal en móviles sin servicios de Google.")
     val publicado = informe?.ultimoModulos

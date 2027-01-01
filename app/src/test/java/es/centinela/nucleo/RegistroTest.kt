@@ -120,6 +120,48 @@ class RegistroTest {
         assertNotNull(d.cambio(true, t + 700_500, false, false)) // cambió el bloqueo
     }
 
+    @Test fun era_yo_quita_el_aviso_y_no_fui_yo_lo_sube() {
+        val cable = Evento(t - 5 * dia, Tipo.USB_DATOS, true)
+        val teclado = Evento(t - 5 * dia, Tipo.TECLADO, true, "«K»")
+        assertEquals(listOf(teclado, cable), pendientes(listOf(activa, cable, teclado), t))
+        val si = contestar(cable, true, t - 10)
+        assertEquals(listOf(teclado), pendientes(listOf(activa, cable, teclado, si), t))
+        val visto = ver(activa, cable, si)
+        assertEquals(listOf(Nivel.BIEN, Nivel.BIEN), visto.niveles())
+        assertTrue(visto.any { it.titulo == "Conexiones que diste por tuyas: 1" && it.detalle.contains("Contestado el") })
+        assertEquals(emptyList<Evento>(), alertas(listOf(activa, cable, si), t))
+        val no = contestar(cable, false, t - 5)
+        val r = ver(activa, cable, si, no)
+        assertEquals(listOf(Nivel.RIESGO), r.niveles())
+        assertTrue(r[0].titulo.contains("no reconoces"))
+        assertEquals(listOf(cable), alertas(listOf(activa, cable, si, no), t))
+        // Quien cambie un no por un sí deja rastro.
+        assertTrue(Nivel.REVISA in ver(activa, cable, no, contestar(cable, true, t - 1)).niveles())
+        assertEquals(Evento.deLinea(si.aLinea()), si)
+    }
+
+    @Test fun una_app_de_control_no_es_una_intrusion() {
+        val control = Evento(t - dia, Tipo.APP_CONTROL, false, "com.x (Familia)")
+        assertEquals(listOf(Nivel.REVISA), ver(activa, control).niveles())
+        assertEquals(listOf(control), alertas(listOf(activa, control), t))
+    }
+
+    @Test fun contestar_no_inventa_cortes() {
+        val cable = Evento(t - 5 * dia, Tipo.USB_DATOS, true)
+        assertTrue(huecos(listOf(activa, cable, contestar(cable, true, t))).isEmpty())
+        assertFalse(describir(contestar(cable, true, t)).contains("Última señal"))
+    }
+
+    @Test fun titulo_del_resultado() {
+        assertEquals("Estas dos capas están abiertas", tituloResultado(listOf(de(Seccion.PARCHES, Nivel.RIESGO), de(Seccion.AJUSTES, Nivel.RIESGO), de(Seccion.AJUSTES, Nivel.RIESGO))))
+        assertEquals("Esta capa está abierta", tituloResultado(listOf(de(Seccion.PARCHES, Nivel.RIESGO))))
+        assertEquals("Puede que alguien haya entrado", tituloResultado(listOf(de(Seccion.PARCHES, Nivel.RIESGO), de(Seccion.APPS, Nivel.RIESGO))))
+        assertEquals("Hay cosas que revisar y otras que no he podido mirar", tituloResultado(listOf(de(Seccion.APPS, Nivel.DESCONOCIDO), de(Seccion.AJUSTES, Nivel.REVISA))))
+        assertEquals("Hay partes que no he podido mirar", tituloResultado(listOf(de(Seccion.APPS, Nivel.DESCONOCIDO))))
+        assertEquals(Nivel.RIESGO, listOf(de(Seccion.APPS, Nivel.BIEN), de(Seccion.APPS, Nivel.RIESGO)).peorDe(Seccion.APPS)!!.nivel)
+        assertNull(listOf(de(Seccion.APPS, Nivel.BIEN)).peorDe(Seccion.KERNEL))
+    }
+
     @Test fun huecos_con_sus_fechas() {
         assertEquals(
             listOf(1000L * dia to 1003L * dia, 1004L * dia to null),
@@ -196,7 +238,7 @@ class RegistroTest {
 
     @Test fun certificado_desconocido_o_parche_que_no_cuadra_no_se_tranquiliza() {
         val raro = evaluarCertificados(listOf("CN=Evil Proxy")) { false }
-        assertEquals("Hay posibles señales de intrusión. Míralas abajo.", resumir(bienTodo + raro).corta)
+        assertEquals("Hay posibles señales de intrusión. Míralas.", resumir(bienTodo + raro).corta)
         val a = Atestacion(NivelChip.ENTORNO_SEGURO, ByteArray(0), true, EstadoArranque.VERIFICADO, null, 202501, null, null)
         val noCuadra = evaluarParcheFirmado(Cadena.Valida(a), "2026-12-01", true)!!
         assertFalse(resumir(bienTodo + noCuadra).frase.contains("No veo"))
@@ -214,12 +256,12 @@ class RegistroTest {
         val r = resumir(listOf(de(Seccion.APPS, Nivel.BIEN), evaluarArranque(Cadena.Valida(a), 0)))
         assertEquals(Nivel.RIESGO, r.nivel)
         assertEquals("Hay puertas abiertas y cosas por aclarar.", r.corta)
-        assertEquals("Hay posibles señales de intrusión. Míralas abajo.", resumir(listOf(evaluarArranque(Cadena.Falsa("x"), 0))).corta)
+        assertEquals("Hay posibles señales de intrusión. Míralas.", resumir(listOf(evaluarArranque(Cadena.Falsa("x"), 0))).corta)
     }
 
     @Test fun frases_cortas() {
         assertEquals("No he encontrado indicios de problemas.", resumir(bienTodo).corta)
-        assertEquals("Hay cosas que revisar. Las tienes abajo.", resumir(bienTodo + de(Seccion.KERNEL, Nivel.REVISA)).corta)
+        assertEquals("Hay cosas que revisar.", resumir(bienTodo + de(Seccion.KERNEL, Nivel.REVISA)).corta)
         assertEquals("Sin indicios en lo que he podido mirar. Falta algo por comprobar.", resumir(bienTodo + de(Seccion.KERNEL, Nivel.DESCONOCIDO)).corta)
         assertEquals("Me falta por comprobar parte de lo principal.", resumir(listOf(de(Seccion.APPS, Nivel.BIEN), de(Seccion.ARRANQUE, Nivel.DESCONOCIDO))).corta)
         assertEquals("No he podido comprobar lo principal.", resumir(Seccion.entries.map { de(it, Nivel.DESCONOCIDO) }).corta)

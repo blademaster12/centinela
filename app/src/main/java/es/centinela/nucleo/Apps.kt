@@ -92,7 +92,8 @@ fun buscarFamilia(app: AppInstalada, ind: Indicadores): Pair<Familia, String>? =
         ?: ind.paquetes[app.paquete]?.let { it to "nombre interno" }
 
 fun evaluarApps(apps: List<AppInstalada>, ind: Indicadores, hoy: LocalDate, propia: String): List<Resultado> {
-    fun r(n: Nivel, t: String, d: String, c: String = "") = Resultado(Seccion.APPS, n, t, d, c)
+    fun r(n: Nivel, t: String, d: String, c: String = "", app: AppInstalada? = null) =
+        Resultado(Seccion.APPS, n, t, d, c, accion = app?.let { Accion.VER_APP }, paquete = app?.paquete)
     if (apps.size < 5) {
         return listOf(r(Nivel.DESCONOCIDO, "No puedo ver las apps", "Android solo me enseña ${apps.size}. Sin la lista no puedo buscar spyware."))
     }
@@ -109,16 +110,16 @@ fun evaluarApps(apps: List<AppInstalada>, ind: Indicadores, hoy: LocalDate, prop
         salida += when {
             familia.tipo == "control" -> r(
                 Nivel.REVISA, "App de control: ${app.nombre}", "$que Sirve para vigilar o manejar un móvil a distancia, también con fines legítimos.$duda",
-                "Si no la pusiste tú ni sabes por qué está, pide ayuda antes de borrarla.",
+                "Si no la pusiste tú ni sabes por qué está, pide ayuda antes de borrarla.", app,
             )
             familia.tipo == "forense" -> r(
                 Nivel.RIESGO, "Rastro de extracción forense", "$que Lo dejan equipos tipo Cellebrite al copiar los datos de un móvil.$duda",
-                "Apunta la fecha y no borres nada: es una prueba. Consulta con un abogado.",
+                "Apunta la fecha y no borres nada: es una prueba. Consulta con un abogado.", app,
             )
-            soloNombre && app.deSistema -> r(Nivel.REVISA, "App de sistema con nombre sospechoso: ${app.nombre}", "$que Viene con el móvil, así que lo más probable es una coincidencia.")
+            soloNombre && app.deSistema -> r(Nivel.REVISA, "App de sistema con nombre sospechoso: ${app.nombre}", "$que Viene con el móvil, así que lo más probable es una coincidencia.", app = app)
             else -> r(
                 Nivel.RIESGO, "Posible app espía: ${app.nombre}", "$que$duda",
-                "No la borres sin pensar: quien la puso puede enterarse y pierdes la prueba. Si temes por tu seguridad, pide ayuda desde otro móvil (016 en España si es tu pareja o expareja).",
+                "No la borres sin pensar: quien la puso puede enterarse y pierdes la prueba. Si temes por tu seguridad, pide ayuda desde otro móvil (016 en España si es tu pareja o expareja).", app,
             )
         }
     }
@@ -137,7 +138,7 @@ fun evaluarApps(apps: List<AppInstalada>, ind: Indicadores, hoy: LocalDate, prop
         salida += r(
             if (grave) Nivel.RIESGO else Nivel.REVISA,
             if (grave) "App con pinta de espía: ${app.nombre}" else "App de fuera de tienda: ${app.nombre}",
-            detalle, "Si no la instalaste tú o no la reconoces, quítale los permisos.",
+            detalle, "Si no la instalaste tú o no la reconoces, quítale los permisos.", app,
         )
     }
 
@@ -151,11 +152,11 @@ fun evaluarApps(apps: List<AppInstalada>, ind: Indicadores, hoy: LocalDate, prop
     }
     val edad = ChronoUnit.DAYS.between(ind.fecha, hoy)
     if (edad > 90) {
-        salida += r(Nivel.REVISA, "Listas de spyware antiguas", "Se consultaron el ${ind.fecha}, hace $edad días. El spyware más nuevo no estará.", "Ejecuta herramientas/actualizar_listas.py y vuelve a compilar la app. Solo compilar no basta.")
+        salida += r(Nivel.REVISA, "Listas de spyware antiguas", "Se consultaron el ${ind.fecha}, hace $edad días. El spyware más nuevo no estará.", "Busca una versión nueva de Centinela en la pantalla Versión: las listas vienen dentro.")
     }
     if (coincidencias == 0) {
         salida += r(
-            Nivel.BIEN, "Sin coincidencias con spyware conocido",
+            Nivel.BIEN, "Ninguna en las listas de espionaje",
             "He mirado ${otras.size} apps contra ${ind.paquetes.size} nombres, ${ind.certificados.size} firmas y ${ind.archivos.size} archivos (listas consultadas el ${ind.fecha}). " +
                 "El spyware metido en el propio sistema no aparece aquí, y tampoco las apps de otros usuarios o del perfil de trabajo.",
         )

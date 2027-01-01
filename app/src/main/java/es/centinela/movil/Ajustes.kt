@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import android.security.advancedprotection.AdvancedProtectionManager
+import es.centinela.nucleo.Accion
 import es.centinela.nucleo.Nivel
 import es.centinela.nucleo.Resultado
 import es.centinela.nucleo.Seccion
@@ -14,7 +15,8 @@ import es.centinela.nucleo.evaluarCertificados
 import java.security.KeyStore
 
 object Ajustes {
-    private fun r(n: Nivel, t: String, d: String, c: String = "") = Resultado(Seccion.AJUSTES, n, t, d, c)
+    private fun r(n: Nivel, t: String, d: String, c: String = "", accion: Accion = Accion.SEGURIDAD) =
+        Resultado(Seccion.AJUSTES, n, t, d, c, accion = accion.takeIf { n == Nivel.RIESGO || n == Nivel.REVISA })
 
     fun comprobar(ctx: Context): List<Resultado> = listOfNotNull(
         intentar("Bloqueo de pantalla") { bloqueo(ctx) },
@@ -44,7 +46,7 @@ object Ajustes {
         if (ctx.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
             r(Nivel.BIEN, "Pantalla con bloqueo", "Tienes PIN, patrón o contraseña. No puedo ver si es largo: contra equipos de extracción usa una contraseña de letras y números.")
         } else {
-            r(Nivel.RIESGO, "Pantalla sin bloqueo", "Quien coja el móvil lo ve todo.", "Ajustes > Seguridad > Bloqueo de pantalla. Pon una contraseña larga.")
+            r(Nivel.RIESGO, "Pantalla sin bloqueo", "Quien coja el móvil lo ve todo.", "Ajustes > Seguridad > Bloqueo de pantalla. Pon una contraseña larga.", Accion.BLOQUEO)
         }
 
     private fun cifrado(ctx: Context): Resultado =
@@ -54,10 +56,10 @@ object Ajustes {
             -> if (ctx.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
                 r(Nivel.BIEN, "Datos cifrados", "El almacenamiento está cifrado y depende de tu bloqueo de pantalla: cuanto más largo, mejor.")
             } else {
-                r(Nivel.RIESGO, "Cifrado sin clave tuya", "El almacenamiento está cifrado, pero sin bloqueo de pantalla se abre solo.", "Pon un bloqueo de pantalla.")
+                r(Nivel.RIESGO, "Cifrado sin clave tuya", "El almacenamiento está cifrado, pero sin bloqueo de pantalla se abre solo.", "Pon un bloqueo de pantalla.", Accion.BLOQUEO)
             }
             DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE_DEFAULT_KEY ->
-                r(Nivel.RIESGO, "Cifrado sin tu clave", "Los datos están cifrados, pero con una clave de fábrica.", "Pon un bloqueo de pantalla y activa que lo pida al encender.")
+                r(Nivel.RIESGO, "Cifrado sin tu clave", "Los datos están cifrados, pero con una clave de fábrica.", "Pon un bloqueo de pantalla y activa que lo pida al encender.", Accion.BLOQUEO)
             DevicePolicyManager.ENCRYPTION_STATUS_INACTIVE, DevicePolicyManager.ENCRYPTION_STATUS_UNSUPPORTED ->
                 r(Nivel.RIESGO, "Datos sin cifrar", "Se pueden copiar los datos del móvil sin tu clave.", "Ajustes > Seguridad > Cifrado, si tu móvil lo ofrece.")
             else -> r(Nivel.DESCONOCIDO, "Cifrado: respuesta desconocida", "El sistema responde $e.")
@@ -78,9 +80,9 @@ object Ajustes {
             usb || wifi == true -> r(
                 Nivel.RIESGO, "Depuración activada",
                 "Activa por: ${listOfNotNull("USB".takeIf { usb }, "wifi".takeIf { wifi == true }).joinToString(" y ")}. Es la puerta más cómoda para copiar los datos.$duda",
-                "Ajustes > Opciones de desarrollador: pulsa «Revocar autorizaciones de depuración USB» y después apágala. Si no la activaste tú, alguien pudo hacerlo con tu móvil desbloqueado.",
+                "Ajustes > Opciones de desarrollador: pulsa «Revocar autorizaciones de depuración USB» y después apágala. Si no la activaste tú, alguien pudo hacerlo con tu móvil desbloqueado.", Accion.DESARROLLADOR,
             )
-            opciones -> r(Nivel.REVISA, "Opciones de desarrollador abiertas", "La depuración está apagada, pero se activa con un toque.$duda", "Ciérralas si no las usas.")
+            opciones -> r(Nivel.REVISA, "Opciones de desarrollador abiertas", "La depuración está apagada, pero se activa con un toque.$duda", "Ciérralas si no las usas.", Accion.DESARROLLADOR)
             wifi == null -> r(Nivel.DESCONOCIDO, "Depuración USB apagada, wifi sin comprobar", "Las opciones de desarrollador están cerradas.$duda")
             else -> r(Nivel.BIEN, "Depuración apagada", "Ni por USB ni por wifi, y las opciones de desarrollador están cerradas.")
         }
